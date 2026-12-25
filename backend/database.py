@@ -7,10 +7,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.config import (
+    ALLOWED_LOCK_TTLS,
     DEFAULT_LOCK_TTL_SECONDS,
     SQLITE_BUSY_TIMEOUT_MS,
     get_db_path,
 )
+
+# [VERI] Lexikografik karşılaştırma için sabit mikrosaniyeli UTC biçimi
+UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 # [VERI] Yedi tabloluk çekirdek şema ve performans indeksleri
 SCHEMA_STATEMENTS: tuple[str, ...] = (
@@ -167,9 +171,19 @@ SEED_EVENTS: tuple[dict[str, str | int], ...] = (
 )
 
 
+def utc_now() -> datetime:
+    """Geçerli UTC tarih-saat nesnesini döndürür."""
+    return datetime.now(UTC)
+
+
+def format_utc_iso(value: datetime) -> str:
+    """Tarih-saat nesnesini sabit mikrosaniyeli UTC ISO metnine çevirir."""
+    return value.astimezone(UTC).strftime(UTC_TIMESTAMP_FORMAT)
+
+
 def utc_now_iso() -> str:
-    """UTC zaman damgasını ISO-8601 metni olarak döndürür."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    """Geçerli UTC zaman damgasını sabit mikrosaniyeli ISO metni olarak döndürür."""
+    return format_utc_iso(utc_now())
 
 
 def _resolve_db_path(db_path: Path | None) -> Path:
@@ -177,13 +191,16 @@ def _resolve_db_path(db_path: Path | None) -> Path:
 
 
 def _open_connection(db_path: Path) -> sqlite3.Connection:
-    # [VERI] WAL, NORMAL senkronizasyon, busy_timeout ve yabancı anahtar açılır
-    conn = sqlite3.connect(db_path, isolation_level=None)
+    # [VERI] Önce busy_timeout, sonra NORMAL senkronizasyon ve yabancı anahtar açılır
+    conn = sqlite3.connect(
+        db_path,
+        isolation_level=None,
+        timeout=SQLITE_BUSY_TIMEOUT_MS / 1000,
+    )
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute("PRAGMA foreign_keys = ON")
     except Exception:
         conn.close()
@@ -313,18 +330,77 @@ def seed_default_events(conn: sqlite3.Connection) -> int:
     return inserted_events
 
 
+def get_lock_ttl(conn: sqlite3.Connection) -> int:
+    """Etkin koltuk kilit süresini ayarlar tablosundan okur."""
+    row = conn.execute("SELECT value FROM app_settings WHERE key = 'lock_ttl_seconds'").fetchone()
+    return int(row["value"]) if row is not None else DEFAULT_LOCK_TTL_SECONDS
+
+
+def set_lock_ttl(conn: sqlite3.Connection, ttl_seconds: int) -> int:
+    """Koltuk kilit süresini izin verilen değerlerden biriyle günceller."""
+    if ttl_seconds not in ALLOWED_LOCK_TTLS:
+        raise ValueError(f"Desteklenmeyen kilit süresi: {ttl_seconds}")
+    conn.execute(
+        """
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES ('lock_ttl_seconds', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+            value = excluded.value,
+            updated_at = excluded.updated_at
+        """,
+        (str(ttl_seconds), utc_now_iso()),
+    )
+    return ttl_seconds
+
+
+def reset_demo_data(db_path: Path | None = None) -> dict[str, int]:
+    """Tüm tabloları temizler, ayarları varsayılana alır ve üç boş etkinliği yeniden kurar."""
+    target_path = _resolve_db_path(db_path)
+    with write_transaction(target_path) as conn:
+        # [VERI] Yabancı anahtar sırasına uygun tam demo sıfırlaması yapılır
+        conn.execute("DELETE FROM gate_audit_logs")
+        conn.execute("DELETE FROM state_transitions")
+        conn.execute("DELETE FROM tickets")
+        conn.execute("DELETE FROM orders")
+        conn.execute("DELETE FROM seats")
+        conn.execute("DELETE FROM events")
+
+        has_sequence = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'"
+        ).fetchone()
+        if has_sequence is not None:
+            conn.execute("DELETE FROM sqlite_sequence")
+
+        set_lock_ttl(conn, DEFAULT_LOCK_TTL_SECONDS)
+        events_count = seed_default_events(conn)
+        seats_count = int(conn.execute("SELECT COUNT(*) FROM seats").fetchone()[0])
+
+    return {
+        "events_count": events_count,
+        "seats_count": seats_count,
+        "lock_ttl_seconds": DEFAULT_LOCK_TTL_SECONDS,
+    }
+
+
 def init_db(db_path: Path | None = None) -> Path:
-    """Veritabanı klasörünü, şemayı, varsayılan ayarları ve boş etkinlikleri hazırlar."""
+    """Veritabanı klasörünü, WAL modunu, şemayı ve başlangıç etkinliklerini hazırlar."""
     target_path = _resolve_db_path(db_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    now_iso = utc_now_iso()
 
-    with write_transaction(target_path) as conn:
+    # [VERI] WAL modu dosya düzeyinde kalıcı olduğu için yalnızca başlangıçta açılır
+    conn = _open_connection(target_path)
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    finally:
+        conn.close()
+
+    now_iso = utc_now_iso()
+    with write_transaction(target_path) as tx_conn:
         for statement in SCHEMA_STATEMENTS:
-            conn.execute(statement)
+            tx_conn.execute(statement)
 
         # [VERI] Varsayılan kilit süresi ayarı yoksa eklenir
-        conn.execute(
+        tx_conn.execute(
             """
             INSERT OR IGNORE INTO app_settings (key, value, updated_at)
             VALUES ('lock_ttl_seconds', ?, ?)
@@ -332,8 +408,8 @@ def init_db(db_path: Path | None = None) -> Path:
             (str(DEFAULT_LOCK_TTL_SECONDS), now_iso),
         )
 
-        event_count = int(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+        event_count = int(tx_conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
         if event_count == 0:
-            seed_default_events(conn)
+            seed_default_events(tx_conn)
 
     return target_path

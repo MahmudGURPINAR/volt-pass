@@ -1,0 +1,31 @@
+# Local workspace & process artifacts
+_ekip/
+PROJE_REHBERI.md
+
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node & Frontend build outputs
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# Environment secrets & runtime data
+.env
+.env.*
+*.log
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# OS files
+.DS_Store
+Thumbs.db

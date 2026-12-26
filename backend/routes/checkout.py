@@ -11,9 +11,9 @@ from backend.services.checkout import (
     CheckoutConflictError,
     CheckoutNotFoundError,
     cancel_ticket,
+    execute_checkout,
     get_ticket_qr_svg,
     list_tickets,
-    process_checkout,
 )
 
 router = APIRouter(prefix="/api", tags=["checkout"])
@@ -38,7 +38,7 @@ def checkout_order(
 
     db_path: Path = request.app.state.db_path
     try:
-        http_status, body = process_checkout(
+        http_status, body, is_replay = execute_checkout(
             db_path=db_path,
             idempotency_key=idempotency_key.strip(),
             event_id=payload.event_id,
@@ -51,6 +51,35 @@ def checkout_order(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
     except CheckoutConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+
+    if not is_replay:
+        sse_hub = request.app.state.sse_hub
+        if body["status"] == "PAID":
+            sse_hub.publish(
+                "seats_updated",
+                {
+                    "event_id": body["event_id"],
+                    "action": "sold",
+                    "seat_codes": body["seat_codes"],
+                },
+            )
+            sse_hub.publish(
+                "tickets_updated",
+                {
+                    "event_id": body["event_id"],
+                    "action": "created",
+                    "ticket_codes": [str(t["ticket_code"]) for t in body["tickets"]],
+                },
+            )
+        else:
+            sse_hub.publish(
+                "seats_updated",
+                {
+                    "event_id": body["event_id"],
+                    "action": "released",
+                    "seat_codes": body["released_seat_codes"],
+                },
+            )
 
     response.status_code = http_status
     return CheckoutResponse(**body)
@@ -102,4 +131,21 @@ def cancel_ticket_route(ticket_code: str, request: Request) -> TicketResponse:
     except CheckoutConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
 
+    sse_hub = request.app.state.sse_hub
+    sse_hub.publish(
+        "seats_updated",
+        {
+            "event_id": updated["event_id"],
+            "action": "released",
+            "seat_codes": [updated["seat_code"]],
+        },
+    )
+    sse_hub.publish(
+        "tickets_updated",
+        {
+            "event_id": updated["event_id"],
+            "action": "cancelled",
+            "ticket_code": updated["ticket_code"],
+        },
+    )
     return TicketResponse(**updated)

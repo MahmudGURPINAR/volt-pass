@@ -114,6 +114,7 @@ def update_lock_ttl(payload: UpdateLockTTLRequest, request: Request) -> Settings
     db_path: Path = request.app.state.db_path
     with write_transaction(db_path) as conn:
         ttl = set_lock_ttl(conn, payload.lock_ttl_seconds)
+    request.app.state.sse_hub.publish("settings_updated", {"lock_ttl_seconds": ttl})
     return SettingsResponse(lock_ttl_seconds=ttl, max_seats_per_lock=MAX_SEATS_PER_LOCK)
 
 
@@ -123,6 +124,7 @@ def reset_demo(request: Request) -> DemoResetResponse:
     # [ROTA] Demo veritabanı ilk başlangıç durumuna döndürülür
     db_path: Path = request.app.state.db_path
     summary = reset_demo_data(db_path)
+    request.app.state.sse_hub.publish("demo_reset", {"events_count": summary["events_count"]})
     return DemoResetResponse(status="ok", **summary)
 
 
@@ -131,7 +133,12 @@ def list_events(request: Request) -> list[EventSummaryResponse]:
     """Süresi dolan kilitleri temizleyip tüm etkinlik özetlerini listeler."""
     # [ROTA] Okuma öncesi süre dolumu temizlenir ve özetler döner
     db_path: Path = request.app.state.db_path
-    cleanup_expired_locks(db_path)
+    expired_count = cleanup_expired_locks(db_path)
+    if expired_count > 0:
+        request.app.state.sse_hub.publish(
+            "seats_updated",
+            {"action": "expired", "expired_count": expired_count},
+        )
     with read_connection(db_path) as conn:
         rows = conn.execute(EVENT_SUMMARY_LIST_SQL).fetchall()
     return [EventSummaryResponse(**dict(row)) for row in rows]
@@ -142,7 +149,12 @@ def get_event_detail(event_id: int, request: Request) -> EventDetailResponse:
     """Etkinlik özetini ve sıralı koltuk haritasını döndürür."""
     # [ROTA] Tek etkinlik detayı ve canlı koltuk ızgarası okunur
     db_path: Path = request.app.state.db_path
-    cleanup_expired_locks(db_path)
+    expired_count = cleanup_expired_locks(db_path)
+    if expired_count > 0:
+        request.app.state.sse_hub.publish(
+            "seats_updated",
+            {"action": "expired", "expired_count": expired_count},
+        )
     with read_connection(db_path) as conn:
         detail = _fetch_event_detail(conn, event_id)
     if detail is None:
@@ -199,6 +211,10 @@ def create_event(payload: EventCreateRequest, request: Request) -> EventDetailRe
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Etkinlik oluşturulamadı.",
         )
+    request.app.state.sse_hub.publish(
+        "event_created",
+        {"event_id": int(detail["id"]), "title": str(detail["title"])},
+    )
     return EventDetailResponse(
         **{k: v for k, v in detail.items() if k != "seats"},
         seats=[SeatResponse(**seat) for seat in detail["seats"]],
@@ -215,4 +231,5 @@ def delete_event(event_id: int, request: Request) -> EventDeleteResponse:
         deleted_rows = cursor.rowcount
     if deleted_rows == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Etkinlik bulunamadı.")
+    request.app.state.sse_hub.publish("event_deleted", {"event_id": event_id})
     return EventDeleteResponse(deleted=True, event_id=event_id)

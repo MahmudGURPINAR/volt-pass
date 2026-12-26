@@ -226,3 +226,104 @@ class CheckoutResponse(BaseModel):
     released_seat_codes: list[str]
     tickets: list[TicketResponse]
     created_at: str
+
+
+class GateVerifyRequest(BaseModel):
+    """Kapı QR doğrulama isteği."""
+
+    qr_payload: str = Field(min_length=1, max_length=512)
+
+    @field_validator("qr_payload")
+    @classmethod
+    def validate_non_empty_payload(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("QR verisi boş bırakılamaz.")
+        return cleaned
+
+
+class GateVerifyResponse(BaseModel):
+    """Dört senaryolu kapı doğrulama yanıtı."""
+
+    result: Literal["VALID", "ALREADY_USED", "INVALID_SIGNATURE", "CANCELLED"]
+    valid: bool
+    detail: str
+    scanned_at: str
+    ticket_code: str | None = None
+    event_id: int | None = None
+    event_title: str | None = None
+    venue: str | None = None
+    seat_code: str | None = None
+    category: str | None = None
+    buyer_name: str | None = None
+    buyer_email: str | None = None
+    checked_in_at: str | None = None
+    previous_checked_in_at: str | None = None
+    cancelled_at: str | None = None
+
+
+class GateAuditLogResponse(BaseModel):
+    """Kapı tarama denetim kaydı."""
+
+    id: int
+    ticket_code: str | None = None
+    event_id: int | None = None
+    event_title: str | None = None
+    seat_code: str | None = None
+    result: str
+    detail: str
+    scanned_payload: str
+    scanned_at: str
+
+
+class StateTransitionResponse(BaseModel):
+    """Koltuk veya bilet durum geçiş kaydı."""
+
+    id: int
+    event_id: int | None = None
+    event_title: str
+    seat_code: str | None = None
+    ticket_code: str | None = None
+    from_state: str
+    to_state: str
+    actor: str
+    detail: str
+    created_at: str
+
+
+class EventMetricsResponse(BaseModel):
+    """Tek etkinlik için canlı doluluk, gelir ve giriş metrikleri."""
+
+    event_id: int
+    title: str
+    category: str
+    venue: str
+    event_date: str
+    total_seats: int
+    available_seats: int
+    locked_seats: int
+    sold_seats: int
+    checked_in_count: int
+    cancelled_tickets_count: int
+    revenue_tl: int
+    occupancy_rate: float
+    checkin_rate: float
+
+
+class OperationsMetricsResponse(BaseModel):
+    """Sistem geneli canlı operasyon metrikleri ve etkinlik kırılımı."""
+
+    total_events: int
+    total_seats: int
+    available_seats: int
+    locked_seats: int
+    sold_seats: int
+    checked_in_count: int
+    cancelled_tickets_count: int
+    total_revenue_tl: int
+    occupancy_rate: float
+    checkin_rate: float
+    gate_scans_total: int
+    gate_valid_count: int
+    gate_rejected_count: int
+    events: list[EventMetricsResponse]

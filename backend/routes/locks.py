@@ -42,6 +42,14 @@ def create_lock(payload: LockRequest, request: Request) -> LockResponse | JSONRe
             },
         )
 
+    request.app.state.sse_hub.publish(
+        "seats_updated",
+        {
+            "event_id": result["event_id"],
+            "action": "locked",
+            "seat_codes": [str(seat["seat_code"]) for seat in result["seats"]],
+        },
+    )
     return LockResponse(
         lock_token=result["lock_token"],
         event_id=result["event_id"],
@@ -62,4 +70,12 @@ def delete_lock(
     # [ROTA] Kullanıcı isteğiyle koltuk kilidi çözülür
     db_path: Path = request.app.state.db_path
     result = release_lock(db_path=db_path, lock_token=lock_token, seat_id=seat_id)
+    if result["released_count"] > 0:
+        request.app.state.sse_hub.publish(
+            "seats_updated",
+            {
+                "action": "released",
+                "seat_codes": result["released_seat_codes"],
+            },
+        )
     return LockReleaseResponse(**result)

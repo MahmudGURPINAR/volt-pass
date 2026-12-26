@@ -1,10 +1,13 @@
 """API istek ve yanıtları için Pydantic doğrulama modelleri."""
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from backend.config import MAX_SEATS_PER_LOCK
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class HealthResponse(BaseModel):
@@ -145,3 +148,81 @@ class LockReleaseResponse(BaseModel):
     lock_token: str
     released_count: int
     released_seat_codes: list[str]
+
+
+class CheckoutRequest(BaseModel):
+    """Dört senaryolu ödeme simülasyonu isteği."""
+
+    event_id: int = Field(gt=0)
+    lock_token: str = Field(min_length=1, max_length=64)
+    buyer_name: str = Field(min_length=2, max_length=120)
+    buyer_email: str = Field(min_length=5, max_length=160)
+    scenario: Literal["SUCCESS", "INSUFFICIENT_FUNDS", "TIMEOUT", "USER_CANCELLED"]
+
+    @field_validator("lock_token")
+    @classmethod
+    def validate_lock_token(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Kilit anahtarı boş bırakılamaz.")
+        return cleaned
+
+    @field_validator("buyer_name")
+    @classmethod
+    def validate_buyer_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Alıcı ad soyad en az 2 karakter olmalıdır.")
+        return cleaned
+
+    @field_validator("buyer_email")
+    @classmethod
+    def validate_buyer_email(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not EMAIL_PATTERN.match(cleaned):
+            raise ValueError("Geçerli bir e-posta adresi girilmelidir.")
+        return cleaned
+
+
+class TicketResponse(BaseModel):
+    """İmzalı QR kodlu bilet kaydı yanıtı."""
+
+    id: int
+    ticket_code: str
+    order_id: int
+    event_id: int
+    event_title: str
+    event_category: str
+    venue: str
+    event_date: str
+    seat_id: int
+    seat_code: str
+    row_label: str
+    seat_number: int
+    category: str
+    price: int
+    buyer_name: str
+    buyer_email: str
+    qr_payload: str
+    qr_svg: str
+    qr_svg_url: str
+    status: str
+    checked_in_at: str | None = None
+    cancelled_at: str | None = None
+    created_at: str
+
+
+class CheckoutResponse(BaseModel):
+    """Ödeme sonucu, oluşturulan biletler veya çözülen koltuk özeti."""
+
+    order_id: int
+    idempotency_key: str
+    event_id: int
+    scenario: str
+    status: str
+    message: str
+    total_amount: int
+    seat_codes: list[str]
+    released_seat_codes: list[str]
+    tickets: list[TicketResponse]
+    created_at: str

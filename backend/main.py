@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_ORIGINS, SERVICE_NAME, get_db_path
 from backend.database import get_lock_ttl, init_db, read_connection
-from backend.routes import events, locks
+from backend.routes import checkout, events, locks
 from backend.schemas import HealthResponse
 from backend.services.locks import cleanup_expired_locks
 
@@ -57,6 +57,7 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
 
     application.include_router(events.router)
     application.include_router(locks.router)
+    application.include_router(checkout.router)
 
     @application.get("/api/health", response_model=HealthResponse)
     def health_check(request: Request) -> HealthResponse:

@@ -72,7 +72,7 @@ def verify_qr_payload(
     prefix, ticket_code, event_id_raw, seat_code, signature = parts
     if prefix != QR_PROTOCOL_PREFIX or not ticket_code or not seat_code:
         return None
-    if not event_id_raw.isdigit():
+    if not (event_id_raw.isascii() and event_id_raw.isdigit()):
         return None
     event_id = int(event_id_raw)
     if event_id <= 0:
@@ -91,6 +91,18 @@ def verify_qr_payload(
         seat_code=seat_code,
         signature=signature,
     )
+
+
+def extract_ticket_code_hint(qr_payload: str) -> str | None:
+    """İmza geçersiz olsa bile denetim günlüğü için olası bilet kodunu ayıklar."""
+    if not qr_payload or not isinstance(qr_payload, str):
+        return None
+    parts = qr_payload.strip().split("|")
+    if len(parts) >= 2 and parts[0] == QR_PROTOCOL_PREFIX:
+        candidate = parts[1].strip()
+        if candidate and len(candidate) <= 64:
+            return candidate
+    return None
 
 
 def generate_ticket_code(conn: sqlite3.Connection) -> str:

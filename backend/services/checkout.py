@@ -84,7 +84,7 @@ def _format_ticket_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def process_checkout(
+def execute_checkout(
     db_path: Path,
     idempotency_key: str,
     event_id: int,
@@ -92,8 +92,8 @@ def process_checkout(
     buyer_name: str,
     buyer_email: str,
     scenario: str,
-) -> tuple[int, dict[str, Any]]:
-    """İdempotent ödeme akışını BEGIN IMMEDIATE içinde atomik yürütür."""
+) -> tuple[int, dict[str, Any], bool]:
+    """İdempotent ödeme akışını yürütür ve yanıtın tekrar olup olmadığını döndürür."""
     with write_transaction(db_path) as conn:
         # [IS-MANTIGI] Aynı Idempotency-Key tekrarı yeni kayıt açmadan ilk yanıtı döner
         existing_order = conn.execute(
@@ -102,7 +102,7 @@ def process_checkout(
         ).fetchone()
         if existing_order is not None:
             replay_status = 201 if existing_order["status"] == "PAID" else 200
-            return replay_status, json.loads(str(existing_order["response_json"]))
+            return replay_status, json.loads(str(existing_order["response_json"])), True
 
         now_iso = utc_now_iso()
         release_expired_locks(conn, now_iso)
@@ -264,7 +264,7 @@ def process_checkout(
                 "UPDATE orders SET response_json = ? WHERE id = ?",
                 (json.dumps(response_dict, ensure_ascii=False), order_id),
             )
-            return 201, response_dict
+            return 201, response_dict, False
 
         # [IS-MANTIGI] Başarısız veya iptal ödemede kilitli koltuklar anında serbest kalır
         order_status, failure_message = FAILURE_SCENARIO_DETAILS[scenario]
@@ -333,7 +333,29 @@ def process_checkout(
             "UPDATE orders SET response_json = ? WHERE id = ?",
             (json.dumps(response_dict, ensure_ascii=False), order_id),
         )
-        return 200, response_dict
+        return 200, response_dict, False
+
+
+def process_checkout(
+    db_path: Path,
+    idempotency_key: str,
+    event_id: int,
+    lock_token: str,
+    buyer_name: str,
+    buyer_email: str,
+    scenario: str,
+) -> tuple[int, dict[str, Any]]:
+    """İdempotent ödeme akışını BEGIN IMMEDIATE içinde atomik yürütür."""
+    http_status, response_dict, _ = execute_checkout(
+        db_path=db_path,
+        idempotency_key=idempotency_key,
+        event_id=event_id,
+        lock_token=lock_token,
+        buyer_name=buyer_name,
+        buyer_email=buyer_email,
+        scenario=scenario,
+    )
+    return http_status, response_dict
 
 
 def list_tickets(

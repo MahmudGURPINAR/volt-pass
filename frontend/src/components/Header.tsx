@@ -10,6 +10,7 @@ interface HeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   streamStatus: StreamStatus;
+  ticketsCount: number;
 }
 
 const NAV_TABS: ReadonlyArray<{ id: TabId; label: string }> = [
@@ -25,6 +26,7 @@ export function Header({
   theme,
   onToggleTheme,
   streamStatus,
+  ticketsCount,
 }: HeaderProps) {
   const isLive = streamStatus === "connected";
 
@@ -90,7 +92,7 @@ export function Header({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className="relative rounded-[6px] px-3.5 py-2 text-sm font-medium transition-colors"
+                className="relative inline-flex items-center gap-2 rounded-[6px] px-3.5 py-2 text-sm font-medium transition-colors"
                 style={{
                   backgroundColor: isActive ? "var(--bg-elevated)" : "transparent",
                   color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
@@ -99,7 +101,19 @@ export function Header({
                     : "1px solid transparent",
                 }}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.id === "tickets" && ticketsCount > 0 && (
+                  <span
+                    className="font-mono-num rounded-[4px] border px-1.5 py-0.5 text-[11px] leading-none"
+                    style={{
+                      backgroundColor: "var(--bg-canvas)",
+                      borderColor: "var(--border-strong)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {ticketsCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -153,7 +167,7 @@ export function Header({
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className="shrink-0 rounded-[6px] px-3 py-1.5 text-xs font-medium"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium"
               style={{
                 backgroundColor: isActive ? "var(--bg-elevated)" : "transparent",
                 color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
@@ -162,7 +176,19 @@ export function Header({
                   : "1px solid transparent",
               }}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.id === "tickets" && ticketsCount > 0 && (
+                <span
+                  className="font-mono-num rounded-[4px] border px-1 py-0.5 text-[10px] leading-none"
+                  style={{
+                    backgroundColor: "var(--bg-canvas)",
+                    borderColor: "var(--border-strong)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {ticketsCount}
+                </span>
+              )}
             </button>
           );
         })}

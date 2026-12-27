@@ -30,6 +30,35 @@ import type {
 // [AYAR] API kök adresi ortam değişkeninden okunur
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8020";
 
+const ISO_EVENT_DATE_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+// [IS-MANTIGI] ISO etkinlik tarihlerini okunaklı Türkçe biçime dönüştürür
+export function formatEventDate(raw: string): string {
+  const trimmed = raw.trim();
+  const match = ISO_EVENT_DATE_RE.exec(trimmed);
+  if (!match) {
+    return raw;
+  }
+  const [, year, month, day, hour, minute, , tz] = match;
+  if (tz) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(parsed);
+    }
+  }
+  if (hour !== undefined && minute !== undefined) {
+    return `${day}.${month}.${year} ${hour}:${minute}`;
+  }
+  return `${day}.${month}.${year}`;
+}
+
 const STREAM_EVENT_TYPES: readonly StreamEventType[] = [
   "connected",
   "seats_updated",
@@ -173,6 +202,65 @@ export function releaseLock(lockToken: string, seatId?: number): Promise<LockRel
   return apiRequest<LockReleaseResponse>(`/api/locks/${encodeURIComponent(lockToken)}${query}`, {
     method: "DELETE",
   });
+}
+
+export interface LockProbeResult {
+  requestIndex: number;
+  status: number;
+  durationMs: number;
+  lockToken: string | null;
+  detail: string;
+}
+
+// [IS-MANTIGI] Yarış testi için tekil kilit isteği ham durum ve süreyle ölçülür
+export async function runSingleLockProbe(
+  eventId: number,
+  seatId: number,
+  requestIndex: number,
+): Promise<LockProbeResult> {
+  const startedAt = performance.now();
+  try {
+    const response = await fetch(`${API_BASE}/api/locks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event_id: eventId, seat_ids: [seatId] }),
+    });
+    const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+    const parsed: unknown = await response.json().catch(() => null);
+
+    if (response.status === 201 && parsed && typeof parsed === "object") {
+      const record = parsed as Record<string, unknown>;
+      const token = typeof record.lock_token === "string" ? record.lock_token : null;
+      return {
+        requestIndex,
+        status: response.status,
+        durationMs,
+        lockToken: token,
+        detail: "Kilit kazanıldı",
+      };
+    }
+
+    const fallback = `HTTP ${response.status}`;
+    const { detail, conflictingSeatCodes } = extractErrorDetails(parsed, fallback);
+    const suffix =
+      conflictingSeatCodes.length > 0 ? ` (${conflictingSeatCodes.join(", ")})` : "";
+    return {
+      requestIndex,
+      status: response.status,
+      durationMs,
+      lockToken: null,
+      detail: `${detail}${suffix}`,
+    };
+  } catch {
+    const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+    return {
+      requestIndex,
+      status: 0,
+      durationMs,
+      lockToken: null,
+      detail: "Sunucuya bağlanılamadı",
+    };
+  }
 }
 
 export function checkoutOrder(

@@ -6,6 +6,7 @@ import { listTickets, subscribeEventStream } from "./api";
 import { Header } from "./components/Header";
 import { EventsPage } from "./pages/EventsPage";
 import { GatePage } from "./pages/GatePage";
+import { OpsPage } from "./pages/OpsPage";
 import { TicketsPage } from "./pages/TicketsPage";
 import type { StreamEvent, StreamStatus, TabId, ThemeMode } from "./types";
 
@@ -74,9 +75,13 @@ export function App() {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
     }
+    if (lastStreamEvent.type === "demo_reset") {
+      setPendingGatePayload(null);
+      void refreshTicketsCount();
+      return;
+    }
     if (
       lastStreamEvent.type === "tickets_updated" ||
-      lastStreamEvent.type === "demo_reset" ||
       lastStreamEvent.type === "event_deleted"
     ) {
       void refreshTicketsCount();
@@ -96,6 +101,11 @@ export function App() {
   const handleConsumePendingGatePayload = useCallback(() => {
     setPendingGatePayload(null);
   }, []);
+
+  const handleDemoResetCompleted = useCallback(() => {
+    setPendingGatePayload(null);
+    void refreshTicketsCount();
+  }, [refreshTicketsCount]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "var(--bg-canvas)" }}>
@@ -137,12 +147,11 @@ export function App() {
         )}
 
         {activeTab === "operations" && (
-          <section className="vp-card mx-auto max-w-2xl p-6 md:p-8">
-            <h1 className="font-display text-2xl font-bold">Operasyon</h1>
-            <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>
-              Canlı doluluk metrikleri, durum geçiş günlüğü ve paralel yarış testi bu sekmede açılacaktır.
-            </p>
-          </section>
+          <OpsPage
+            lastStreamEvent={lastStreamEvent}
+            streamVersion={streamVersion}
+            onDemoResetCompleted={handleDemoResetCompleted}
+          />
         )}
       </main>
     </div>

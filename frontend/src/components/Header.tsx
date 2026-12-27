@@ -154,10 +154,10 @@ export function Header({
         </div>
       </div>
 
-      {/* [ARAYUZ] Mobil ekranlar için yatay sekme şeridi */}
+      {/* [ARAYUZ] Mobil ekranlar için yatay taşmasız dört sütunlu sekme şeridi */}
       <nav
         aria-label="Mobil gezinme"
-        className="flex items-center gap-1 overflow-x-auto border-t px-4 py-2 md:hidden"
+        className="grid grid-cols-4 gap-1 border-t px-2 py-1.5 md:hidden"
         style={{ borderColor: "var(--border-subtle)" }}
       >
         {NAV_TABS.map((tab) => {
@@ -167,7 +167,7 @@ export function Header({
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium"
+              className="flex min-w-0 items-center justify-center gap-1 rounded-[6px] px-1 py-1.5 text-xs font-medium"
               style={{
                 backgroundColor: isActive ? "var(--bg-elevated)" : "transparent",
                 color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
@@ -176,10 +176,10 @@ export function Header({
                   : "1px solid transparent",
               }}
             >
-              <span>{tab.label}</span>
+              <span className="truncate">{tab.label}</span>
               {tab.id === "tickets" && ticketsCount > 0 && (
                 <span
-                  className="font-mono-num rounded-[4px] border px-1 py-0.5 text-[10px] leading-none"
+                  className="font-mono-num shrink-0 rounded-[4px] border px-1 py-0.5 text-[10px] leading-none"
                   style={{
                     backgroundColor: "var(--bg-canvas)",
                     borderColor: "var(--border-strong)",

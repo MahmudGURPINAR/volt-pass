@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { AlertTriangle, Calendar, MapPin } from "lucide-react";
 
+import { formatEventDate } from "../api";
 import type { EventDetailResponse, SeatResponse } from "../types";
 
 export interface GridFeedback {
@@ -117,7 +118,7 @@ export function SeatGrid({
             </span>
             <span className="font-mono-num inline-flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              {event.event_date}
+              {formatEventDate(event.event_date)}
             </span>
           </div>
         </div>

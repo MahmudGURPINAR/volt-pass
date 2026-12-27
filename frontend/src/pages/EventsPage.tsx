@@ -6,6 +6,7 @@ import { Plus, Timer, Trash2 } from "lucide-react";
 import {
   ApiError,
   deleteEvent,
+  formatEventDate,
   getEventDetail,
   getSettings,
   listEvents,
@@ -547,18 +548,12 @@ export function EventsPage({
                 className="relative overflow-hidden rounded-[8px] border transition-colors"
                 style={{
                   backgroundColor: isSelected ? "var(--bg-elevated)" : "var(--bg-surface)",
-                  borderColor: isSelected ? "var(--text-primary)" : "var(--border-subtle)",
+                  borderColor: isSelected
+                    ? "var(--selected-card-border)"
+                    : "var(--border-subtle)",
                 }}
               >
-                {isSelected && (
-                  <span
-                    className="absolute inset-y-0 left-0 w-[3px]"
-                    style={{ backgroundColor: "var(--accent)" }}
-                    aria-hidden="true"
-                  />
-                )}
-
-                <div className="p-3.5 pl-4">
+                <div className="p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <button
                       type="button"
@@ -569,9 +564,16 @@ export function EventsPage({
                       className="min-w-0 flex-1 text-left"
                     >
                       <span
-                        className="font-mono-num block text-[11px] uppercase tracking-wider"
+                        className="font-mono-num inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
+                        {isSelected && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--selected-card-border)" }}
+                            aria-hidden="true"
+                          />
+                        )}
                         {item.category}
                       </span>
                       <span className="font-display mt-0.5 block truncate text-lg font-bold leading-snug">
@@ -581,7 +583,8 @@ export function EventsPage({
                         className="mt-1 block truncate text-xs"
                         style={{ color: "var(--text-secondary)" }}
                       >
-                        {item.venue} • <span className="font-mono-num">{item.event_date}</span>
+                        {item.venue} •{" "}
+                        <span className="font-mono-num">{formatEventDate(item.event_date)}</span>
                       </span>
                     </button>
 

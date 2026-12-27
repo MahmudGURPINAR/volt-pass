@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, RotateCcw, ScanLine } from "lucide-react";
 
+import { formatEventDate } from "../api";
 import type { TicketResponse } from "../types";
 
 interface TicketCardProps {
@@ -105,7 +106,8 @@ export function TicketCard({
               {ticket.event_title}
             </h2>
             <p className="mt-1 text-xs text-[#525252]">
-              {ticket.venue} • <span className="font-mono-num">{ticket.event_date}</span>
+              {ticket.venue} •{" "}
+              <span className="font-mono-num">{formatEventDate(ticket.event_date)}</span>
             </p>
           </div>
 

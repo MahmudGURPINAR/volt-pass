@@ -94,6 +94,9 @@ function buildTamperedPayload(tickets: TicketResponse[]): string {
   return `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]}|${sig.slice(0, -2)}${flippedSuffix}`;
 }
 
+const EMBEDDED_UTC_ISO_RE =
+  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
+
 function formatDateTime(iso: string | null): string {
   if (!iso) {
     return "—";
@@ -110,6 +113,11 @@ function formatDateTime(iso: string | null): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(date);
+}
+
+// [IS-MANTIGI] Denetim metinlerindeki gömülü UTC zaman damgaları yerel saate çevrilir
+function formatAuditDetail(detail: string): string {
+  return detail.replace(EMBEDDED_UTC_ISO_RE, (match) => formatDateTime(match));
 }
 
 export function GatePage({
@@ -372,6 +380,11 @@ export function GatePage({
         {/* [ARAYUZ] Sağ sütun: dört durumlu kapı doğrulama sonuç kartı */}
         <section
           className="vp-card overflow-hidden"
+          style={
+            outcomeStyle
+              ? { borderColor: outcomeStyle.color }
+              : undefined
+          }
           aria-label="Kapı doğrulama sonucu"
           aria-live="polite"
         >
@@ -393,189 +406,190 @@ export function GatePage({
               </p>
             </div>
           ) : (
-            <div className="flex">
+            <div className="p-5">
               <div
-                className="w-1.5 shrink-0"
-                style={{ backgroundColor: outcomeStyle.color }}
-                aria-hidden="true"
-              />
-
-              <div className="min-w-0 flex-1 p-5">
-                <div
-                  className="flex items-start gap-3 border-b pb-4"
-                  style={{ borderColor: "var(--border-subtle)" }}
+                className="flex items-start gap-3 border-b pb-4"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border"
+                  style={{
+                    backgroundColor: outcomeStyle.bg,
+                    borderColor: outcomeStyle.color,
+                    color: outcomeStyle.color,
+                  }}
                 >
                   {lastOutcome.result === "VALID" ? (
-                    <CheckCircle2
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      style={{ color: outcomeStyle.color }}
-                      aria-hidden="true"
-                    />
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                   ) : lastOutcome.result === "INVALID_SIGNATURE" ? (
-                    <ShieldX
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      style={{ color: outcomeStyle.color }}
-                      aria-hidden="true"
-                    />
+                    <ShieldX className="h-5 w-5" aria-hidden="true" />
                   ) : (
-                    <XCircle
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      style={{ color: outcomeStyle.color }}
-                      aria-hidden="true"
-                    />
+                    <XCircle className="h-5 w-5" aria-hidden="true" />
                   )}
+                </span>
 
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="font-mono-num text-[11px] uppercase tracking-wider"
-                      style={{ color: outcomeStyle.color }}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="font-mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{
+                        backgroundColor: outcomeStyle.bg,
+                        borderColor: outcomeStyle.color,
+                        color: outcomeStyle.color,
+                      }}
+                    >
+                      {outcomeStyle.shortLabel}
+                    </span>
+                    <span
+                      className="font-mono-num text-[11px]"
+                      style={{ color: "var(--text-muted)" }}
                     >
                       {lastOutcome.result}
-                    </div>
-                    <h2 className="font-display mt-0.5 text-2xl font-bold leading-tight">
-                      {outcomeStyle.heading}
-                    </h2>
-                    <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
-                      {lastOutcome.detail}
-                    </p>
+                    </span>
+                  </div>
+                  <h2 className="font-display mt-1.5 text-2xl font-bold leading-tight">
+                    {outcomeStyle.heading}
+                  </h2>
+                  <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+                    {formatAuditDetail(lastOutcome.detail)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Mükerrer girişte önceki giriş zamanı öne çıkarılır */}
+              {lastOutcome.result === "ALREADY_USED" && lastOutcome.previous_checked_in_at && (
+                <div
+                  className="mt-4 rounded-[6px] border px-3.5 py-2.5"
+                  style={{
+                    backgroundColor: "var(--status-error-bg)",
+                    borderColor: "var(--status-error)",
+                  }}
+                >
+                  <div
+                    className="font-mono-num text-[10px] uppercase tracking-wider"
+                    style={{ color: "var(--status-error)" }}
+                  >
+                    Önceki Giriş Zamanı
+                  </div>
+                  <div className="font-mono-num mt-0.5 text-sm font-semibold">
+                    {formatDateTime(lastOutcome.previous_checked_in_at)}
                   </div>
                 </div>
+              )}
 
-                {/* Mükerrer girişte önceki giriş zamanı öne çıkarılır */}
-                {lastOutcome.result === "ALREADY_USED" && lastOutcome.previous_checked_in_at && (
+              {lastOutcome.result === "CANCELLED" && lastOutcome.cancelled_at && (
+                <div
+                  className="mt-4 rounded-[6px] border px-3.5 py-2.5"
+                  style={{
+                    backgroundColor: "var(--status-error-bg)",
+                    borderColor: "var(--status-error)",
+                  }}
+                >
                   <div
-                    className="mt-4 rounded-[6px] border px-3.5 py-2.5"
-                    style={{
-                      backgroundColor: "var(--status-error-bg)",
-                      borderColor: "var(--status-error)",
-                    }}
+                    className="font-mono-num text-[10px] uppercase tracking-wider"
+                    style={{ color: "var(--status-error)" }}
                   >
-                    <div
+                    İptal Zamanı
+                  </div>
+                  <div className="font-mono-num mt-0.5 text-sm font-semibold">
+                    {formatDateTime(lastOutcome.cancelled_at)}
+                  </div>
+                </div>
+              )}
+
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                <div>
+                  <dt
+                    className="font-mono-num text-[10px] uppercase tracking-wider"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Bilet Kodu
+                  </dt>
+                  <dd className="font-mono-num mt-0.5 font-semibold">
+                    {lastOutcome.ticket_code ?? "—"}
+                  </dd>
+                </div>
+
+                <div>
+                  <dt
+                    className="font-mono-num text-[10px] uppercase tracking-wider"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Tarama Zamanı
+                  </dt>
+                  <dd className="font-mono-num mt-0.5 font-medium">
+                    {formatDateTime(lastOutcome.scanned_at)}
+                  </dd>
+                </div>
+
+                {lastOutcome.event_title && (
+                  <div className="col-span-2">
+                    <dt
                       className="font-mono-num text-[10px] uppercase tracking-wider"
-                      style={{ color: "var(--status-error)" }}
+                      style={{ color: "var(--text-muted)" }}
                     >
-                      Önceki Giriş Zamanı
-                    </div>
-                    <div className="font-mono-num mt-0.5 text-sm font-semibold">
-                      {formatDateTime(lastOutcome.previous_checked_in_at)}
-                    </div>
+                      Etkinlik / Mekan
+                    </dt>
+                    <dd className="mt-0.5 font-medium">
+                      {lastOutcome.event_title}
+                      {lastOutcome.venue ? (
+                        <span style={{ color: "var(--text-secondary)" }}>
+                          {" "}
+                          · {lastOutcome.venue}
+                        </span>
+                      ) : null}
+                    </dd>
                   </div>
                 )}
 
-                {lastOutcome.result === "CANCELLED" && lastOutcome.cancelled_at && (
-                  <div
-                    className="mt-4 rounded-[6px] border px-3.5 py-2.5"
-                    style={{
-                      backgroundColor: "var(--status-error-bg)",
-                      borderColor: "var(--status-error)",
-                    }}
-                  >
-                    <div
-                      className="font-mono-num text-[10px] uppercase tracking-wider"
-                      style={{ color: "var(--status-error)" }}
-                    >
-                      İptal Zamanı
-                    </div>
-                    <div className="font-mono-num mt-0.5 text-sm font-semibold">
-                      {formatDateTime(lastOutcome.cancelled_at)}
-                    </div>
-                  </div>
-                )}
-
-                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                {lastOutcome.seat_code && (
                   <div>
                     <dt
                       className="font-mono-num text-[10px] uppercase tracking-wider"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      Bilet Kodu
+                      Koltuk / Kategori
                     </dt>
                     <dd className="font-mono-num mt-0.5 font-semibold">
-                      {lastOutcome.ticket_code ?? "—"}
+                      {lastOutcome.seat_code}
+                      {lastOutcome.category ? ` · ${lastOutcome.category}` : ""}
                     </dd>
                   </div>
+                )}
 
+                {lastOutcome.checked_in_at && (
                   <div>
                     <dt
                       className="font-mono-num text-[10px] uppercase tracking-wider"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      Tarama Zamanı
+                      Onaylanan Giriş
                     </dt>
-                    <dd className="font-mono-num mt-0.5 font-medium">
-                      {formatDateTime(lastOutcome.scanned_at)}
+                    <dd className="font-mono-num mt-0.5 font-semibold">
+                      {formatDateTime(lastOutcome.checked_in_at)}
                     </dd>
                   </div>
+                )}
 
-                  {lastOutcome.event_title && (
-                    <div className="col-span-2">
-                      <dt
-                        className="font-mono-num text-[10px] uppercase tracking-wider"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Etkinlik / Mekan
-                      </dt>
-                      <dd className="mt-0.5 font-medium">
-                        {lastOutcome.event_title}
-                        {lastOutcome.venue ? (
-                          <span style={{ color: "var(--text-secondary)" }}>
-                            {" "}
-                            · {lastOutcome.venue}
-                          </span>
-                        ) : null}
-                      </dd>
-                    </div>
-                  )}
-
-                  {lastOutcome.seat_code && (
-                    <div>
-                      <dt
-                        className="font-mono-num text-[10px] uppercase tracking-wider"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Koltuk / Kategori
-                      </dt>
-                      <dd className="font-mono-num mt-0.5 font-semibold">
-                        {lastOutcome.seat_code}
-                        {lastOutcome.category ? ` · ${lastOutcome.category}` : ""}
-                      </dd>
-                    </div>
-                  )}
-
-                  {lastOutcome.checked_in_at && (
-                    <div>
-                      <dt
-                        className="font-mono-num text-[10px] uppercase tracking-wider"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Onaylanan Giriş
-                      </dt>
-                      <dd className="font-mono-num mt-0.5 font-semibold">
-                        {formatDateTime(lastOutcome.checked_in_at)}
-                      </dd>
-                    </div>
-                  )}
-
-                  {lastOutcome.buyer_name && (
-                    <div className="col-span-2">
-                      <dt
-                        className="font-mono-num text-[10px] uppercase tracking-wider"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Alıcı
-                      </dt>
-                      <dd className="mt-0.5">
-                        <span className="font-medium">{lastOutcome.buyer_name}</span>
-                        {lastOutcome.buyer_email ? (
-                          <span className="ml-2" style={{ color: "var(--text-secondary)" }}>
-                            {lastOutcome.buyer_email}
-                          </span>
-                        ) : null}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </div>
+                {lastOutcome.buyer_name && (
+                  <div className="col-span-2">
+                    <dt
+                      className="font-mono-num text-[10px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      Alıcı
+                    </dt>
+                    <dd className="mt-0.5">
+                      <span className="font-medium">{lastOutcome.buyer_name}</span>
+                      {lastOutcome.buyer_email ? (
+                        <span className="ml-2" style={{ color: "var(--text-secondary)" }}>
+                          {lastOutcome.buyer_email}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                )}
+              </dl>
             </div>
           )}
         </section>
@@ -706,7 +720,7 @@ export function GatePage({
                         {entry.seat_code ?? "—"}
                       </td>
                       <td className="px-4 py-2.5" style={{ color: "var(--text-secondary)" }}>
-                        {entry.detail}
+                        {formatAuditDetail(entry.detail)}
                       </td>
                     </tr>
                   );

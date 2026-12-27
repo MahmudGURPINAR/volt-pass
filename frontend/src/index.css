@@ -12,6 +12,8 @@
   --bg-hover: #1f1f1f;
   --border-subtle: #262626;
   --border-strong: #3f3f46;
+  --selected-card-border: #ddfc1a;
+  --focus-ring: #ddfc1a;
   --text-primary: #ededed;
   --text-secondary: #a1a1a1;
   --text-muted: #737373;
@@ -38,6 +40,8 @@
   --bg-hover: #ebebeb;
   --border-subtle: #e5e5e5;
   --border-strong: #d4d4d4;
+  --selected-card-border: #171717;
+  --focus-ring: #171717;
   --text-primary: #171717;
   --text-secondary: #525252;
   --text-muted: #737373;
@@ -67,6 +71,16 @@
 
   button:not(:disabled) {
     cursor: pointer;
+  }
+
+  ::selection {
+    background-color: #ddfc1a;
+    color: #0a0a0a;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -104,8 +118,16 @@
 }
 
 .vp-input:focus {
-  outline: none;
   border-color: var(--border-strong);
+}
+
+.vp-input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.vp-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .vp-btn-accent {

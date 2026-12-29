@@ -79,6 +79,9 @@ volt-pass/
 │       └── pages/         # EventsPage, TicketsPage, GatePage, OpsPage
 ├── tests/                 # İzole veritabanı, etkinlik, kilit/eşzamanlılık, ödeme ve kapı/SSE testleri
 ├── docs/images/           # Uygulamanın gerçek ekran görüntüleri
+├── Dockerfile             # Çok aşamalı, non-root (appuser) Node + Python 3.12 imajı
+├── docker-compose.yml     # Tek origin (8020) ve kalıcı /app/data hacimli konteyner kurulumu
+├── .dockerignore          # Temiz konteyner derleme bağlamı
 ├── Baslat.bat             # Windows tek tıkla taşınabilir başlatıcı
 ├── requirements.txt       # Çalışma zamanı Python bağımlılıkları
 ├── pyproject.toml         # Ruff ve Pytest yapılandırması
@@ -105,10 +108,17 @@ volt-pass/
 
 ## Hızlı Başlangıç
 
-### Yöntem 1 — Windows Tek Tıkla Başlatıcı
+### Yöntem 1 — Docker Compose (Önerilen Çoklu Platform)
+Derlenmiş React arayüzünü ve FastAPI sunucusunu tek origin üzerinde (`http://localhost:8020`), kalıcı `/app/data` hacmi ve non-root `appuser` kullanıcısıyla başlatır ([Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml)):
+
+```bash
+docker compose up --build
+```
+
+### Yöntem 2 — Windows Tek Tıkla Başlatıcı
 Kök dizindeki [Baslat.bat](Baslat.bat) dosyasına çift tıklayın (veya terminalde `.\Baslat.bat` çalıştırın). Yalnızca göreceli yol kullanır; eksikse `.venv` ve `frontend/node_modules` kurulumunu yapar, Backend (`8020`) ile Frontend (`5175`) servislerini başlatır ve `http://127.0.0.1:5175` adresini tarayıcıda açar.
 
-### Yöntem 2 — Manuel Kurulum (Çoklu Platform)
+### Yöntem 3 — Manuel Kurulum (Geliştirme)
 
 **Backend (`http://127.0.0.1:8020`):**
 ```bash
@@ -125,17 +135,31 @@ npm install
 npm run dev
 ```
 
-**İsteğe Bağlı Ortam Değişkenleri:**
+**Ortam Değişkenleri:**
+- `VOLT_PASS_SIGNING_KEY` — QR bilet imzalama ve doğrulama için HMAC-SHA256 gizli anahtarı
+- `VOLT_PASS_ENV` — Çalışma modu (varsayılan `development`; `production` iken `VOLT_PASS_SIGNING_KEY` eksikse fail-closed `RuntimeError` fırlatılır)
+- `VOLT_PASS_ADMIN_KEY` — `DELETE /api/events/{id}` ve `POST /api/demo/reset` uçlarını `X-Admin-Key` başlığıyla koruyan isteğe bağlı yönetici anahtarı
 - `VOLT_PASS_DB_PATH` — Özel SQLite veritabanı yolu (varsayılan: `data/volt_pass.db`)
-- `VOLT_PASS_SIGNING_KEY` — QR imzalama için özel HMAC-SHA256 anahtarı
-- `VITE_API_BASE` — Frontend istekleri için backend adresi (varsayılan: `http://127.0.0.1:8020`)
+- `VOLT_PASS_SIGNING_KEY_PATH` — Yerel geliştirme imza anahtarı dosya yolu (varsayılan: `data/.signing_key`)
+- `VOLT_PASS_STATIC_DIR` — FastAPI üzerinden sunulacak derlenmiş frontend klasörü (varsayılanda `static/` veya `frontend/dist/` otomatik algılanır)
+- `VITE_API_BASE` — Frontend istekleri için özel backend adresi (Vite dev modunda `http://127.0.0.1:8020`, üretim/Docker derlemesinde tek-origin `""`)
+
+---
+
+## Yerel Demo Kapsamı ve Güvenlik Sınırı
+
+VOLT PASS; atomik SQLite eşzamanlılığını, idempotent ödeme akışını ve HMAC imzalı QR doğrulamasını sergileyen tek düğümlü bir yerel/konteyner mühendislik demosudur. Son kullanıcı hesap yönetimi, gerçek ödeme sağlayıcısı veya çok düğümlü replikasyon içermez.
+
+- **QR İmza Anahtarı (`VOLT_PASS_SIGNING_KEY` ve `VOLT_PASS_ENV`):** `VOLT_PASS_SIGNING_KEY` verilmişse doğrudan kullanılır. `VOLT_PASS_ENV=production` modunda anahtar boş/tanımsızsa uygulama fail-closed `RuntimeError` ile reddeder. Yerel `development` modunda ise rastgele 256-bit anahtar üretilip `data/.signing_key` dosyasına (POSIX ortamında `0600` izinle) kaydedilir ve uyarı günlüğü yazılır.
+- **Opsiyonel Yönetici Koruması (`VOLT_PASS_ADMIN_KEY`):** Yerel demo kolaylığı için `VOLT_PASS_ADMIN_KEY` boşken `DELETE /api/events/{id}` ve `POST /api/demo/reset` uçları açıktır. Değişken tanımlandığında isteklerde `X-Admin-Key` başlığı sabit zamanlı (`secrets.compare_digest`) doğrulanır; eksik veya hatalıysa `403 Forbidden` döner.
+- **Sertleştirilmiş Sınırlar:** Açık CORS beyaz listesi (`GET, POST, PATCH, DELETE, OPTIONS` ve `Content-Type, Idempotency-Key, X-Admin-Key`), `Idempotency-Key` SHA-256 gövde eşleştirme kontrolü (uyuşmazlıkta `409 Conflict`), sonsuz koltuk tutmayı önleyen oturum kilit üst sınırı ve non-root (`appuser`) konteyner çalıştırma desteği uygulanmıştır. İnternete açık üretim kurulumları için TLS sonlandırma, kimlik doğrulama ve istemci-sunucu veritabanı/pub-sub mimarisi gerekir.
 
 ---
 
 ## Doğrulama ve Kalite Kontrolleri
 
 ```bash
-# Backend lint, güvenlik taraması ve izole test paketi (33 test)
+# Backend lint, güvenlik taraması ve izole test paketi
 ruff check .
 bandit -r backend
 pytest -v

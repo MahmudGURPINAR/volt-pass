@@ -15,6 +15,7 @@ def isolate_signing_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     monkeypatch.delenv("VOLT_PASS_SIGNING_KEY", raising=False)
     monkeypatch.delenv("VOLT_PASS_ENV", raising=False)
     monkeypatch.delenv("VOLT_PASS_ADMIN_KEY", raising=False)
+    monkeypatch.delenv("VOLT_PASS_STATIC_DIR", raising=False)
     monkeypatch.setenv("VOLT_PASS_SIGNING_KEY_PATH", str(tmp_path / ".signing_key"))
 
 

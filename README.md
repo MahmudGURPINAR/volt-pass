@@ -79,6 +79,9 @@ volt-pass/
 │       └── pages/         # EventsPage, TicketsPage, GatePage, OpsPage
 ├── tests/                 # Isolated database, events, locks/concurrency, checkout, gate/SSE suites
 ├── docs/images/           # Real UI screenshots
+├── Dockerfile             # Multi-stage non-root (appuser) Node + Python 3.12 container
+├── docker-compose.yml     # Single-origin port 8020 deployment with persistent /app/data volume
+├── .dockerignore          # Clean container build context
 ├── Baslat.bat             # Portable Windows one-click launcher
 ├── requirements.txt       # Runtime Python dependencies
 ├── pyproject.toml         # Ruff & Pytest configuration
@@ -105,10 +108,17 @@ volt-pass/
 
 ## Quick Start
 
-### Option 1 — One-Click Windows Launcher
+### Option 1 — Docker Compose (Recommended Cross-Platform)
+Build and launch the multi-stage non-root container ([Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml)) serving both the compiled React SPA and FastAPI API on a single origin (`http://localhost:8020`) with persistent SQLite storage at `/app/data`:
+
+```bash
+docker compose up --build
+```
+
+### Option 2 — One-Click Windows Launcher
 Double-click [Baslat.bat](Baslat.bat) (or run `.\Baslat.bat` from the repository root). It uses relative paths only, prepares `.venv` and `frontend/node_modules` if needed, starts the Backend (`8020`) and Frontend (`5175`), and opens `http://127.0.0.1:5175`.
 
-### Option 2 — Manual Setup (Cross-Platform)
+### Option 3 — Manual Setup (Development)
 
 **Backend (`http://127.0.0.1:8020`):**
 ```bash
@@ -125,17 +135,31 @@ npm install
 npm run dev
 ```
 
-**Optional Environment Variables:**
+**Environment Variables:**
+- `VOLT_PASS_SIGNING_KEY` — HMAC-SHA256 secret for QR ticket signing and verification
+- `VOLT_PASS_ENV` — Runtime mode (`development` by default; set to `production` to fail-closed if `VOLT_PASS_SIGNING_KEY` is missing)
+- `VOLT_PASS_ADMIN_KEY` — Optional shared secret protecting `DELETE /api/events/{id}` and `POST /api/demo/reset` via the `X-Admin-Key` header
 - `VOLT_PASS_DB_PATH` — Custom SQLite database path (default: `data/volt_pass.db`)
-- `VOLT_PASS_SIGNING_KEY` — HMAC-SHA256 signing secret for QR payloads
-- `VITE_API_BASE` — Backend base URL for frontend requests (default: `http://127.0.0.1:8020`)
+- `VOLT_PASS_SIGNING_KEY_PATH` — Local development signing key file path (default: `data/.signing_key`)
+- `VOLT_PASS_STATIC_DIR` — Optional compiled frontend directory served by FastAPI (auto-detects `static/` or `frontend/dist/`)
+- `VITE_API_BASE` — Backend base URL override for frontend requests (defaults to `http://127.0.0.1:8020` in Vite dev and same-origin `""` in production builds)
+
+---
+
+## Local Demo Scope & Security Boundary
+
+VOLT PASS is built as a single-node local and containerized engineering demo showcasing atomic SQLite concurrency, idempotent checkout, and HMAC-signed QR verification. It does not include end-user accounts, real payment gateways, or multi-node state replication.
+
+- **QR Signing Key (`VOLT_PASS_SIGNING_KEY` & `VOLT_PASS_ENV`):** When `VOLT_PASS_SIGNING_KEY` is provided, it is used directly. If omitted under `VOLT_PASS_ENV=production`, startup/signing fails closed with a `RuntimeError`. In local `development` mode, a random 256-bit key is generated once and persisted at `data/.signing_key` (`0600` on POSIX) with a warning log.
+- **Optional Admin Guard (`VOLT_PASS_ADMIN_KEY`):** Destructive endpoints (`DELETE /api/events/{id}` and `POST /api/demo/reset`) remain open when `VOLT_PASS_ADMIN_KEY` is unset for seamless local demos. When set, callers must send a matching `X-Admin-Key` header (verified with `secrets.compare_digest`), otherwise the API returns `403 Forbidden`.
+- **Hardened Boundaries:** Explicit CORS allow-list (`GET, POST, PATCH, DELETE, OPTIONS` and `Content-Type, Idempotency-Key, X-Admin-Key`), SHA-256 `Idempotency-Key` request payload binding (`409 Conflict` on mismatch), session-capped seat lock expiry (prevents infinite hoarding), and non-root container execution (`appuser`). Production internet-facing deployments should add TLS termination, user authentication, and a client-server database/pub-sub stack.
 
 ---
 
 ## Verification & Quality Checks
 
 ```bash
-# Backend lint, security scan, and isolated test suite (33 tests)
+# Backend lint, security scan, and isolated test suite
 ruff check .
 bandit -r backend
 pytest -v

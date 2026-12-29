@@ -2,12 +2,14 @@
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from backend.config import CORS_ORIGINS, SERVICE_NAME, get_db_path
 from backend.database import get_lock_ttl, init_db, read_connection
@@ -17,6 +19,31 @@ from backend.services.locks import cleanup_expired_locks
 from backend.services.sse import EventBroadcaster
 
 logger = logging.getLogger(__name__)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _resolve_static_dir(static_dir: Path | None = None) -> Path | None:
+    """Diskte derlenmiş frontend statik klasörü varsa çözümlenmiş yolunu döndürür."""
+    candidates: list[Path] = []
+    if static_dir is not None:
+        candidates.append(Path(static_dir))
+    else:
+        configured = os.environ.get("VOLT_PASS_STATIC_DIR", "").strip()
+        if configured:
+            candidates.append(Path(configured))
+        else:
+            candidates.extend(
+                [
+                    PROJECT_ROOT / "static",
+                    PROJECT_ROOT / "frontend" / "dist",
+                ]
+            )
+
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved.is_dir() and (resolved / "index.html").is_file():
+            return resolved
+    return None
 
 
 async def _expiry_cleanup_worker(
@@ -40,7 +67,11 @@ async def _expiry_cleanup_worker(
             logger.exception("Arka plan kilit temizleyici turunda hata oluştu.")
 
 
-def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> FastAPI:
+def create_app(
+    db_path: Path | None = None,
+    expiry_interval: float = 1.0,
+    static_dir: Path | None = None,
+) -> FastAPI:
     """Verilen veritabanı yolu ile izole edilebilen FastAPI uygulaması oluşturur."""
     sse_hub = EventBroadcaster()
 
@@ -98,6 +129,23 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
             events_count=events_count,
             lock_ttl_seconds=lock_ttl_seconds,
         )
+
+    resolved_static_dir = _resolve_static_dir(static_dir)
+    if resolved_static_dir is not None:
+        index_file = resolved_static_dir / "index.html"
+
+        @application.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str) -> FileResponse:
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Not Found",
+                )
+            if full_path:
+                candidate = (resolved_static_dir / full_path).resolve()
+                if candidate.is_relative_to(resolved_static_dir) and candidate.is_file():
+                    return FileResponse(candidate)
+            return FileResponse(index_file)
 
     return application
 

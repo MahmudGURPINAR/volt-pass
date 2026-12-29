@@ -1,0 +1,34 @@
+services:
+  volt-pass:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8020:8020"
+    environment:
+      # Set VOLT_PASS_ENV=production together with a strong VOLT_PASS_SIGNING_KEY for fail-closed signing.
+      VOLT_PASS_ENV: ${VOLT_PASS_ENV:-development}
+      VOLT_PASS_SIGNING_KEY: ${VOLT_PASS_SIGNING_KEY:-}
+      # Optional shared secret protecting DELETE /api/events/{id} and POST /api/demo/reset via X-Admin-Key.
+      VOLT_PASS_ADMIN_KEY: ${VOLT_PASS_ADMIN_KEY:-}
+      VOLT_PASS_DB_PATH: /app/data/volt_pass.db
+      VOLT_PASS_SIGNING_KEY_PATH: /app/data/.signing_key
+      VOLT_PASS_STATIC_DIR: /app/static
+    volumes:
+      - volt_pass_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8020/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  volt_pass_data:

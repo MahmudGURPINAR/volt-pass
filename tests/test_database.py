@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.config import DEFAULT_LOCK_TTL_SECONDS
 from backend.database import init_db, read_connection, write_transaction
+from backend.main import create_app
 
 
 def test_sqlite_pragmas_and_wal_mode(db_path: Path) -> None:
@@ -239,3 +240,47 @@ def test_init_db_adds_request_hash_to_existing_orders_table(tmp_path: Path) -> N
             for row in check_conn.execute("PRAGMA table_info(orders)").fetchall()
         }
     assert "request_hash" in columns
+
+
+def test_spa_static_serving_fallback_and_api_isolation(tmp_path: Path) -> None:
+    """Derlenmiş statik klasör varsa SPA dosyaları ve fallback sunulmalı, /api korunmalıdır."""
+    db_file = tmp_path / "spa.db"
+    secret_outside = tmp_path / "outside.txt"
+    secret_outside.write_text("TOP-SECRET", encoding="utf-8")
+
+    static_dir = tmp_path / "dist"
+    assets_dir = static_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (static_dir / "index.html").write_text(
+        "<html><body>VOLT PASS SPA</body></html>",
+        encoding="utf-8",
+    )
+    (assets_dir / "app.js").write_text("console.log('volt');", encoding="utf-8")
+
+    app_with_spa = create_app(db_path=db_file, static_dir=static_dir)
+    with TestClient(app_with_spa) as spa_client:
+        root_resp = spa_client.get("/")
+        assert root_resp.status_code == 200
+        assert "VOLT PASS SPA" in root_resp.text
+
+        asset_resp = spa_client.get("/assets/app.js")
+        assert asset_resp.status_code == 200
+        assert "console.log('volt');" in asset_resp.text
+
+        route_fallback = spa_client.get("/tickets/preview")
+        assert route_fallback.status_code == 200
+        assert "VOLT PASS SPA" in route_fallback.text
+
+        # Bilinmeyen /api rotaları index.html yerine 404 dönmelidir
+        assert spa_client.get("/api/nonexistent").status_code == 404
+        assert spa_client.get("/api/health").status_code == 200
+
+        # Dizin dışı dosya okuma girişimi dış dosyayı sızdırmamalıdır
+        traversal_resp = spa_client.get("/../outside.txt")
+        assert "TOP-SECRET" not in traversal_resp.text
+
+    # Statik klasör yoksa yalnızca API çalışmalı, / 404 dönmelidir
+    app_without_spa = create_app(db_path=db_file, static_dir=tmp_path / "missing-dist")
+    with TestClient(app_without_spa) as api_only_client:
+        assert api_only_client.get("/api/health").status_code == 200
+        assert api_only_client.get("/").status_code == 404

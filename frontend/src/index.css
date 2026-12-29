@@ -2,7 +2,6 @@
 
 @import "tailwindcss";
 
-/* [AYAR] Varsayılan koyu tema 60/30/10 renk değişkenleri */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -31,7 +30,6 @@
   --overlay-bg: rgba(0, 0, 0, 0.72);
 }
 
-/* [AYAR] Açık tema değişkenleri ve kontrast sınırları */
 [data-theme="light"] {
   color-scheme: light;
   --bg-canvas: #ffffff;

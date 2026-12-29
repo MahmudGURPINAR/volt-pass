@@ -40,7 +40,6 @@ def compute_qr_signature(
     signing_key: bytes | str | None = None,
 ) -> str:
     """Bilet alanlarından 32 karakterlik HMAC-SHA256 özet imzası üretir."""
-    # [IS-MANTIGI] Kurallı QR metni HMAC-SHA256 ile imzalanır
     canonical = f"{QR_PROTOCOL_PREFIX}|{ticket_code}|{event_id}|{seat_code}".encode()
     digest = hmac.new(_resolve_key(signing_key), canonical, hashlib.sha256).hexdigest()
     return digest[:32]
@@ -80,7 +79,7 @@ def verify_qr_payload(
     if len(signature) != 32 or not all(ch in HEX_DIGITS for ch in signature):
         return None
 
-    # [IS-MANTIGI] Zamanlama saldırılarına karşı sabit zamanlı imza doğrulaması
+    # Zamanlama saldırılarına karşı sabit zamanlı imza doğrulaması
     expected = compute_qr_signature(ticket_code, event_id, seat_code, signing_key)
     if not hmac.compare_digest(signature, expected):
         return None
@@ -107,7 +106,6 @@ def extract_ticket_code_hint(qr_payload: str) -> str | None:
 
 def generate_ticket_code(conn: sqlite3.Connection) -> str:
     """Biletler tablosunda benzersiz QR-XXXX-TR bilet kodu üretir."""
-    # [IS-MANTIGI] Kriptografik rastgelelikle çakışmasız bilet kodu seçilir
     for _ in range(40):
         candidate = f"QR-{secrets.randbelow(9000) + 1000:04d}-TR"
         exists = conn.execute(
@@ -131,7 +129,6 @@ def generate_ticket_code(conn: sqlite3.Connection) -> str:
 
 def render_qr_svg(qr_payload: str) -> str:
     """İmzalı QR metninden taranabilir vektörel SVG QR kodu üretir."""
-    # [IS-MANTIGI] Orta hata düzeltmeli gerçek SVG QR çıktısı üretilir
     qr = segno.make(qr_payload, error="m")
     buffer = io.BytesIO()
     qr.save(

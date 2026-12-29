@@ -27,7 +27,6 @@ def db_path(tmp_path: Path) -> Path:
 @pytest.fixture
 def client(db_path: Path) -> Iterator[TestClient]:
     """Yaşam döngüsü çalışan izole TestClient örneği sağlar."""
-    # [AYAR] TestClient bağlam yöneticisi ile açılıp temiz kapatılır
     application = create_app(db_path=db_path)
     with TestClient(application) as test_client:
         yield test_client

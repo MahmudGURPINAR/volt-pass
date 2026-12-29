@@ -160,7 +160,6 @@ export function EventsPage({
     void loadEventDetail(selectedEventId, false);
   }, [selectedEventId, loadEventDetail]);
 
-  // [IS-MANTIGI] Canlı SSE olayları etkinlikleri, koltukları ve ayarları senkronlar
   useEffect(() => {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
@@ -257,7 +256,6 @@ export function EventsPage({
     }
   }
 
-  // [IS-MANTIGI] Boş koltuk atomik kilitlenir, kendi kilitli koltuğu çözülür
   async function handleSeatClick(seat: SeatResponse) {
     if (!eventDetail) {
       return;
@@ -444,7 +442,6 @@ export function EventsPage({
 
   return (
     <div className="space-y-5">
-      {/* [ARAYUZ] Kilit süresi kontrolü ve yeni etkinlik aksiyonu */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -509,7 +506,6 @@ export function EventsPage({
         </div>
       )}
 
-      {/* [ARAYUZ] Etkinlik seçici kart ızgarası */}
       {loadingEvents ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {[1, 2, 3].map((item) => (
@@ -659,7 +655,6 @@ export function EventsPage({
         </div>
       )}
 
-      {/* [ARAYUZ] Salon koltuk ızgarası ve sağ yapışkan sepet yerleşimi */}
       {selectedEventId !== null && (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
           {loadingDetail && !eventDetail ? (

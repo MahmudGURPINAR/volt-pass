@@ -68,7 +68,6 @@ def release_expired_locks(conn: sqlite3.Connection, now_iso: str | None = None) 
     if not expired_rows:
         return 0
 
-    # [IS-MANTIGI] Süresi dolan tüm koltuklar atomik olarak yeniden satışa açılır
     conn.executemany(
         """
         UPDATE seats
@@ -140,7 +139,6 @@ def lock_seats(
         now_dt = utc_now()
         now_iso = format_utc_iso(now_dt)
 
-        # [IS-MANTIGI] Kilit alma öncesi süresi dolan koltuklar temizlenir
         release_expired_locks(conn, now_iso)
 
         event_row = conn.execute(
@@ -177,7 +175,6 @@ def lock_seats(
         existing_ids = {int(row["id"]) for row in existing_rows}
         combined_ids = sorted(existing_ids | set(unique_seat_ids))
 
-        # [IS-MANTIGI] Aynı kilit anahtarıyla sepette en çok dört koltuk tutulabilir
         if len(combined_ids) > MAX_SEATS_PER_LOCK:
             raise SeatLimitError(
                 f"Bir sepette en çok {MAX_SEATS_PER_LOCK} koltuk kilitlenebilir."

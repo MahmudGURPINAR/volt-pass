@@ -13,10 +13,9 @@ from backend.config import (
     get_db_path,
 )
 
-# [VERI] Lexikografik karşılaştırma için sabit mikrosaniyeli UTC biçimi
+# Lexikografik karşılaştırma için sabit mikrosaniyeli UTC biçimi
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
-# [VERI] Yedi tabloluk çekirdek şema ve performans indeksleri
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -134,7 +133,6 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     """,
 )
 
-# [VERI] İlk açılışta oluşturulan üç boş örnek etkinlik
 SEED_EVENTS: tuple[dict[str, str | int], ...] = (
     {
         "title": "Voltaj Akustik Gecesi",
@@ -192,7 +190,6 @@ def _resolve_db_path(db_path: Path | None) -> Path:
 
 
 def _open_connection(db_path: Path) -> sqlite3.Connection:
-    # [VERI] Önce busy_timeout, sonra NORMAL senkronizasyon ve yabancı anahtar açılır
     conn = sqlite3.connect(
         db_path,
         isolation_level=None,
@@ -224,7 +221,7 @@ def write_transaction(db_path: Path | None = None) -> Iterator[sqlite3.Connectio
     """BEGIN IMMEDIATE ile atomik yazma işlemi yürütür ve bağlantıyı kapatır."""
     conn = _open_connection(_resolve_db_path(db_path))
     try:
-        # [VERI] Eşzamanlı yazma yarışlarını önlemek için anında kilit alınır
+        # Eşzamanlı yazma yarışlarını önlemek için anında yazma kilidi alınır
         conn.execute("BEGIN IMMEDIATE")
         yield conn
         conn.execute("COMMIT")
@@ -237,7 +234,6 @@ def write_transaction(db_path: Path | None = None) -> Iterator[sqlite3.Connectio
 
 
 def _row_category_for_index(row_index: int, rows_count: int) -> str:
-    # [IS-MANTIGI] Sıra sayısına göre VIP, Standart ve Balkon dağıtımı
     if rows_count == 1:
         return "VIP"
     if rows_count == 2:
@@ -358,7 +354,6 @@ def reset_demo_data(db_path: Path | None = None) -> dict[str, int]:
     """Tüm tabloları temizler, ayarları varsayılana alır ve üç boş etkinliği yeniden kurar."""
     target_path = _resolve_db_path(db_path)
     with write_transaction(target_path) as conn:
-        # [VERI] Yabancı anahtar sırasına uygun tam demo sıfırlaması yapılır
         conn.execute("DELETE FROM gate_audit_logs")
         conn.execute("DELETE FROM state_transitions")
         conn.execute("DELETE FROM tickets")
@@ -398,7 +393,7 @@ def init_db(db_path: Path | None = None) -> Path:
     target_path = _resolve_db_path(db_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # [VERI] WAL modu dosya düzeyinde kalıcı olduğu için yalnızca başlangıçta açılır
+    # WAL modu dosya düzeyinde kalıcı olduğu için yalnızca başlangıçta açılır
     conn = _open_connection(target_path)
     try:
         conn.execute("PRAGMA journal_mode = WAL")
@@ -411,7 +406,6 @@ def init_db(db_path: Path | None = None) -> Path:
             tx_conn.execute(statement)
         _ensure_orders_request_hash_column(tx_conn)
 
-        # [VERI] Varsayılan kilit süresi ayarı yoksa eklenir
         tx_conn.execute(
             """
             INSERT OR IGNORE INTO app_settings (key, value, updated_at)

@@ -23,7 +23,7 @@ class EventBroadcaster:
         queue: asyncio.Queue[dict[str, Any] | None],
         item: dict[str, Any] | None,
     ) -> None:
-        # [IS-MANTIGI] Yavaş istemci diğerlerini kilitlemesin diye en eski olay atılır
+        # Yavaş istemci diğerlerini kilitlemesin diye en eski olay düşürülür
         if queue.full():
             with suppress(asyncio.QueueEmpty):
                 queue.get_nowait()
@@ -46,7 +46,6 @@ class EventBroadcaster:
 
     def publish(self, event_type: str, data: dict[str, Any] | None = None) -> int:
         """Olayı tüm aktif abonelere iş parçacığı güvenli biçimde iletir."""
-        # [IS-MANTIGI] Olay yükü zaman damgasıyla hazırlanır ve abonelere dağıtılır
         payload: dict[str, Any] = {
             "type": event_type,
             "timestamp": utc_now_iso(),
@@ -66,7 +65,6 @@ class EventBroadcaster:
 
     def close_all(self) -> None:
         """Sunucu kapanışında tüm açık SSE akışlarını sonlandırma işaretiyle kapatır."""
-        # [IS-MANTIGI] Kapanışta None işareti yollanarak bekleyen akışlar hemen çıkar
         with self._lock:
             subscribers = list(self._subscribers)
             self._subscribers.clear()

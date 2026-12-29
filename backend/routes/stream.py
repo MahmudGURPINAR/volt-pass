@@ -17,7 +17,6 @@ DEFAULT_KEEPALIVE_SECONDS = 15.0
 @router.get("/stream")
 async def stream_events(request: Request) -> StreamingResponse:
     """Açık istemcilere anlık koltuk, bilet, kapı ve ayar olaylarını aktarır."""
-    # [ROTA] SSE bağlantısı açılır, kapanışta abone kaydı güvenle silinir
     sse_hub: EventBroadcaster = request.app.state.sse_hub
     keepalive_seconds = float(
         getattr(request.app.state, "sse_keepalive_seconds", DEFAULT_KEEPALIVE_SECONDS)

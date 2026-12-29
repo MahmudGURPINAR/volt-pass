@@ -11,7 +11,6 @@ if (!rootElement) {
   throw new Error("Kök HTML öğesi (#root) bulunamadı.");
 }
 
-// [ARAYUZ] Uygulama StrictMode içinde belgeye bağlanır
 createRoot(rootElement).render(
   <StrictMode>
     <App />

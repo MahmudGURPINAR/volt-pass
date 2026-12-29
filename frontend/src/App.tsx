@@ -42,7 +42,6 @@ export function App() {
     }
   }, []);
 
-  // [ARAYUZ] Tema seçimi belge köküne ve yerel depolamaya uygulanır
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     try {
@@ -52,7 +51,7 @@ export function App() {
     }
   }, [theme]);
 
-  // [IS-MANTIGI] Uygulama boyunca tek paylaşılan SSE akışı açık tutulur
+  // Uygulama boyunca tek paylaşılan SSE akışı açık tutulur
   useEffect(() => {
     const unsubscribe = subscribeEventStream(
       (event) => {
@@ -70,7 +69,6 @@ export function App() {
     void refreshTicketsCount();
   }, [refreshTicketsCount]);
 
-  // [IS-MANTIGI] Üst çubuktaki bilet sayacı SSE olaylarıyla eşzamanlı güncellenir
   useEffect(() => {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
@@ -92,7 +90,6 @@ export function App() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }
 
-  // [IS-MANTIGI] Seçilen biletin QR metni kapı kontrol ekranına aktarılır
   const handleSendToGate = useCallback((qrPayload: string) => {
     setPendingGatePayload(qrPayload);
     setActiveTab("gate");

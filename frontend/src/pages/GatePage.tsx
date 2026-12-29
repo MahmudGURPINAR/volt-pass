@@ -115,7 +115,7 @@ function formatDateTime(iso: string | null): string {
   }).format(date);
 }
 
-// [IS-MANTIGI] Denetim metinlerindeki gömülü UTC zaman damgaları yerel saate çevrilir
+// Denetim metinlerindeki gömülü UTC zaman damgaları yerel saate çevrilir
 function formatAuditDetail(detail: string): string {
   return detail.replace(EMBEDDED_UTC_ISO_RE, (match) => formatDateTime(match));
 }
@@ -171,7 +171,6 @@ export function GatePage({
     void loadTicketsAndLogs(false);
   }, [loadTicketsAndLogs]);
 
-  // [IS-MANTIGI] Kapı tarama ve bilet olaylarında günlüğü anlık tazeler
   useEffect(() => {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
@@ -192,7 +191,6 @@ export function GatePage({
     }
   }, [lastStreamEvent, streamVersion, loadTicketsAndLogs]);
 
-  // [IS-MANTIGI] QR verisi kapı doğrulama ucuna gönderilir ve günlük güncellenir
   const executeVerification = useCallback(
     async (rawPayload: string) => {
       const cleaned = rawPayload.trim();
@@ -221,7 +219,7 @@ export function GatePage({
     [loadTicketsAndLogs],
   );
 
-  // [IS-MANTIGI] Biletlerim ekranından gelen QR tek seferde doğrulanır
+  // Biletlerim ekranından aktarılan QR yalnızca bir kez doğrulanır
   useEffect(() => {
     if (!pendingPayload) {
       consumedPendingRef.current = null;
@@ -265,7 +263,6 @@ export function GatePage({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        {/* [ARAYUZ] Sol sütun: pasif kamera tarayıcı ve masaüstü test araçları */}
         <div className="space-y-5">
           <WebcamQrScanner
             onDetected={(payload) => void executeVerification(payload)}
@@ -377,7 +374,6 @@ export function GatePage({
           </section>
         </div>
 
-        {/* [ARAYUZ] Sağ sütun: dört durumlu kapı doğrulama sonuç kartı */}
         <section
           className="vp-card overflow-hidden"
           style={
@@ -595,7 +591,6 @@ export function GatePage({
         </section>
       </div>
 
-      {/* [ARAYUZ] Canlı giriş denetim günlüğü tablosu */}
       <section className="vp-card overflow-hidden" aria-label="Canlı giriş denetim günlüğü">
         <div
           className="flex flex-col gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between md:px-5"

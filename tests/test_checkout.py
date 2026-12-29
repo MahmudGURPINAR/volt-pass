@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import backend.services.checkout as checkout_service
 from backend.database import format_utc_iso, read_connection, utc_now, write_transaction
 from backend.services.qr import verify_qr_payload
 
@@ -385,6 +386,73 @@ def test_tickets_listing_filters_and_svg_download(client: TestClient) -> None:
     assert client.get("/api/tickets/QR-0000-NONE/qr.svg").status_code == 404
 
 
+def test_tickets_pagination_and_optional_qr_svg(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GET /api/tickets limit, offset ve include_qr_svg parametrelerini doğru uygulamalıdır."""
+    event_id, _, token = _lock_sample_seats(client, event_index=0, count=4)
+    checkout_resp = client.post(
+        "/api/checkout",
+        headers={"Idempotency-Key": "idem-pagination-1"},
+        json={
+            "event_id": event_id,
+            "lock_token": token,
+            "buyer_name": "Pelin Koç",
+            "buyer_email": "pelin@example.com",
+            "scenario": "SUCCESS",
+        },
+    )
+    assert checkout_resp.status_code == 201
+
+    render_calls = 0
+    real_render = checkout_service.render_qr_svg
+
+    def counting_render(qr_payload: str) -> str:
+        nonlocal render_calls
+        render_calls += 1
+        return real_render(qr_payload)
+
+    monkeypatch.setattr(checkout_service, "render_qr_svg", counting_render)
+
+    # Varsayılan (include_qr_svg=False): SVG üretilmemeli, qr_svg None ve qr_svg_url dolu olmalı
+    default_resp = client.get("/api/tickets")
+    assert default_resp.status_code == 200
+    all_tickets = default_resp.json()
+    assert len(all_tickets) == 4
+    assert render_calls == 0
+    for ticket in all_tickets:
+        assert ticket["qr_svg"] is None
+        assert ticket["qr_svg_url"] == f"/api/tickets/{ticket['ticket_code']}/qr.svg"
+
+    # limit ve offset sayfalama sırası (en yeniden eskiye) korunmalıdır
+    page1 = client.get("/api/tickets", params={"limit": 2, "offset": 0}).json()
+    page2 = client.get("/api/tickets", params={"limit": 2, "offset": 2}).json()
+    page3 = client.get("/api/tickets", params={"limit": 2, "offset": 4}).json()
+    assert [t["id"] for t in page1] == [all_tickets[0]["id"], all_tickets[1]["id"]]
+    assert [t["id"] for t in page2] == [all_tickets[2]["id"], all_tickets[3]["id"]]
+    assert page3 == []
+    assert render_calls == 0
+
+    # include_qr_svg=True istendiğinde yalnızca dönen sayfa için ham SVG XML üretilmelidir
+    with_svg = client.get(
+        "/api/tickets",
+        params={"limit": 2, "offset": 1, "include_qr_svg": True},
+    )
+    assert with_svg.status_code == 200
+    svg_tickets = with_svg.json()
+    assert len(svg_tickets) == 2
+    assert render_calls == 2
+    for ticket in svg_tickets:
+        assert isinstance(ticket["qr_svg"], str) and "<svg" in ticket["qr_svg"]
+        assert ticket["qr_svg_url"] == f"/api/tickets/{ticket['ticket_code']}/qr.svg"
+
+    # Geçersiz limit ve offset değerleri 422 dönmelidir
+    assert client.get("/api/tickets", params={"limit": 0}).status_code == 422
+    assert client.get("/api/tickets", params={"limit": 201}).status_code == 422
+    assert client.get("/api/tickets", params={"offset": -1}).status_code == 422
+
+
 def test_cancel_ticket_reopens_seat_drops_revenue_and_allows_repurchase(
     client: TestClient,
     db_path: Path,
@@ -448,7 +516,7 @@ def test_cancel_ticket_reopens_seat_drops_revenue_and_allows_repurchase(
     assert cancel_log["actor"] == "USER"
     assert cancel_log["seat_code"] == target_ticket["seat_code"]
 
-    # [IS-MANTIGI] İptal edilen koltuk yeniden kilitlenip yeni biletle satın alınabilmelidir
+    # İptal edilen koltuk yeniden kilitlenip yeni biletle satın alınabilmelidir
     relock = client.post(
         "/api/locks",
         json={"event_id": event_id, "seat_ids": [target_seat_id]},

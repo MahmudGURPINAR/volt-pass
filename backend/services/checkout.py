@@ -77,11 +77,14 @@ class CheckoutConflictError(CheckoutServiceError):
         super().__init__(detail=detail, status_code=409)
 
 
-def _format_ticket_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+def _format_ticket_dict(
+    row: sqlite3.Row | dict[str, Any],
+    include_qr_svg: bool = True,
+) -> dict[str, Any]:
     data = dict(row)
     ticket_code = str(data["ticket_code"])
     qr_payload = str(data["qr_payload"])
-    data["qr_svg"] = render_qr_svg(qr_payload)
+    data["qr_svg"] = render_qr_svg(qr_payload) if include_qr_svg else None
     data["qr_svg_url"] = f"/api/tickets/{ticket_code}/qr.svg"
     return data
 
@@ -126,7 +129,7 @@ def execute_checkout(
         scenario=scenario,
     )
     with write_transaction(db_path) as conn:
-        # [IS-MANTIGI] Aynı Idempotency-Key tekrarı yeni kayıt açmadan ilk yanıtı döner
+        # Aynı Idempotency-Key tekrarı yeni kayıt açmadan ilk yanıtı döner
         existing_order = conn.execute(
             """
             SELECT status, response_json, request_hash,
@@ -210,7 +213,6 @@ def execute_checkout(
             for seat in locked_seats:
                 seat_id = int(seat["id"])
                 seat_code = str(seat["seat_code"])
-                # [IS-MANTIGI] Kilitli koltuk atomik olarak satıldı durumuna geçirilir
                 seat_cursor = conn.execute(
                     """
                     UPDATE seats
@@ -319,7 +321,7 @@ def execute_checkout(
             )
             return 201, response_dict, False
 
-        # [IS-MANTIGI] Başarısız veya iptal ödemede kilitli koltuklar anında serbest kalır
+        # Başarısız veya iptal ödemede kilitli koltuklar anında serbest kalır
         order_status, failure_message = FAILURE_SCENARIO_DETAILS[scenario]
         conn.execute(
             """
@@ -416,22 +418,26 @@ def list_tickets(
     db_path: Path,
     event_id: int | None = None,
     status_filter: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    include_qr_svg: bool = False,
 ) -> list[dict[str, Any]]:
-    """Biletleri etkinlik bilgileri ve satır içi SVG QR ile en yeniden eskiye listeler."""
+    """Biletleri etkinlik bilgileriyle en yeniden eskiye sayfalı listeler."""
     query = (
         TICKET_SELECT_SQL
         + """
         WHERE (? IS NULL OR t.event_id = ?)
           AND (? IS NULL OR t.status = ?)
         ORDER BY t.id DESC
+        LIMIT ? OFFSET ?
         """
     )
     with read_connection(db_path) as conn:
         rows = conn.execute(
             query,
-            (event_id, event_id, status_filter, status_filter),
+            (event_id, event_id, status_filter, status_filter, limit, offset),
         ).fetchall()
-    return [_format_ticket_dict(row) for row in rows]
+    return [_format_ticket_dict(row, include_qr_svg=include_qr_svg) for row in rows]
 
 
 def get_ticket_qr_svg(db_path: Path, ticket_code: str) -> tuple[str, str]:
@@ -461,7 +467,6 @@ def cancel_ticket(db_path: Path, ticket_code: str) -> dict[str, Any]:
             raise CheckoutConflictError("Giriş yapılmış bilet iptal edilemez.")
 
         now_iso = utc_now_iso()
-        # [IS-MANTIGI] Bilet iptali ve koltuğu satışa açma aynı işlemde yürütülür
         conn.execute(
             """
             UPDATE tickets

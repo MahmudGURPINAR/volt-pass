@@ -7,7 +7,6 @@ import threading
 from contextlib import suppress
 from pathlib import Path
 
-# [AYAR] Temel servis adı, ağ adresi ve CORS kaynakları
 SERVICE_NAME = "volt-pass"
 API_HOST = "127.0.0.1"
 API_PORT = 8020
@@ -16,12 +15,10 @@ CORS_ORIGINS = [
     "http://127.0.0.1:5175",
 ]
 
-# [AYAR] Veritabanı göreceli yolu ve bağlantı zaman aşımı
 DEFAULT_DB_PATH = Path("data") / "volt_pass.db"
 DEFAULT_SIGNING_KEY_PATH = Path("data") / ".signing_key"
 SQLITE_BUSY_TIMEOUT_MS = 5000
 
-# [AYAR] Koltuk kilit süresi ve sepet üst sınırı
 DEFAULT_LOCK_TTL_SECONDS = 120
 ALLOWED_LOCK_TTLS = (15, 120)
 MAX_SEATS_PER_LOCK = 4

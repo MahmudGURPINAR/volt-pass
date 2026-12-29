@@ -75,7 +75,6 @@ export function TicketsPage({
     void loadData(false);
   }, [loadData]);
 
-  // [IS-MANTIGI] Bilet, kapı ve sıfırlama olaylarında liste canlı yenilenir
   useEffect(() => {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
@@ -122,7 +121,6 @@ export function TicketsPage({
 
   return (
     <div className="space-y-5">
-      {/* [ARAYUZ] Etkinlik ve durum filtre çubuğu ile canlı bilet özeti */}
       <div className="vp-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs">
@@ -197,7 +195,6 @@ export function TicketsPage({
         </div>
       )}
 
-      {/* [ARAYUZ] Bilet kartı listesi veya boş durum */}
       {loading ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {[1, 2].map((item) => (

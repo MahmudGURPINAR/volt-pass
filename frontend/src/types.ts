@@ -143,7 +143,7 @@ export interface TicketResponse {
   buyer_name: string;
   buyer_email: string;
   qr_payload: string;
-  qr_svg: string;
+  qr_svg?: string | null;
   qr_svg_url: string;
   status: TicketStatus | string;
   checked_in_at: string | null;

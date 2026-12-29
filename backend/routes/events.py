@@ -120,7 +120,6 @@ def _fetch_event_detail(conn: sqlite3.Connection, event_id: int) -> dict[str, An
 @router.get("/settings", response_model=SettingsResponse)
 def get_settings(request: Request) -> SettingsResponse:
     """Aktif koltuk kilit süresini ve sepet limitini döndürür."""
-    # [ROTA] Sistem kilit süresi ve sepet limiti okunur
     db_path: Path = request.app.state.db_path
     with read_connection(db_path) as conn:
         ttl = get_lock_ttl(conn)
@@ -130,7 +129,6 @@ def get_settings(request: Request) -> SettingsResponse:
 @router.patch("/settings/lock-ttl", response_model=SettingsResponse)
 def update_lock_ttl(payload: UpdateLockTTLRequest, request: Request) -> SettingsResponse:
     """Koltuk kilit süresini 15 sn veya 120 sn olarak günceller."""
-    # [ROTA] Canlı kilit süresi ayarı atomik olarak değiştirilir
     db_path: Path = request.app.state.db_path
     with write_transaction(db_path) as conn:
         ttl = set_lock_ttl(conn, payload.lock_ttl_seconds)
@@ -145,7 +143,6 @@ def update_lock_ttl(payload: UpdateLockTTLRequest, request: Request) -> Settings
 )
 def reset_demo(request: Request) -> DemoResetResponse:
     """Tüm veriyi sıfırlayıp üç boş örnek etkinliği geri yükler."""
-    # [ROTA] Demo veritabanı ilk başlangıç durumuna döndürülür
     db_path: Path = request.app.state.db_path
     summary = reset_demo_data(db_path)
     request.app.state.sse_hub.publish("demo_reset", {"events_count": summary["events_count"]})
@@ -155,7 +152,6 @@ def reset_demo(request: Request) -> DemoResetResponse:
 @router.get("/events", response_model=list[EventSummaryResponse])
 def list_events(request: Request) -> list[EventSummaryResponse]:
     """Süresi dolan kilitleri temizleyip tüm etkinlik özetlerini listeler."""
-    # [ROTA] Okuma öncesi süre dolumu temizlenir ve özetler döner
     db_path: Path = request.app.state.db_path
     expired_count = cleanup_expired_locks(db_path)
     if expired_count > 0:
@@ -171,7 +167,6 @@ def list_events(request: Request) -> list[EventSummaryResponse]:
 @router.get("/events/{event_id}", response_model=EventDetailResponse)
 def get_event_detail(event_id: int, request: Request) -> EventDetailResponse:
     """Etkinlik özetini ve sıralı koltuk haritasını döndürür."""
-    # [ROTA] Tek etkinlik detayı ve canlı koltuk ızgarası okunur
     db_path: Path = request.app.state.db_path
     expired_count = cleanup_expired_locks(db_path)
     if expired_count > 0:
@@ -192,7 +187,6 @@ def get_event_detail(event_id: int, request: Request) -> EventDetailResponse:
 @router.post("/events", response_model=EventDetailResponse, status_code=status.HTTP_201_CREATED)
 def create_event(payload: EventCreateRequest, request: Request) -> EventDetailResponse:
     """Yeni etkinlik oluşturur ve koltuk ızgarasını üretir."""
-    # [ROTA] Özel etkinlik ve koltuk haritası atomik olarak kaydedilir
     db_path: Path = request.app.state.db_path
     now_iso = utc_now_iso()
     with write_transaction(db_path) as conn:
@@ -252,7 +246,6 @@ def create_event(payload: EventCreateRequest, request: Request) -> EventDetailRe
 )
 def delete_event(event_id: int, request: Request) -> EventDeleteResponse:
     """Belirtilen etkinliği ve ilişkili koltuklarını siler."""
-    # [ROTA] Etkinlik silinir, bağlı koltuklar otomatik kaldırılır
     db_path: Path = request.app.state.db_path
     with write_transaction(db_path) as conn:
         cursor = conn.execute("DELETE FROM events WHERE id = ?", (event_id,))

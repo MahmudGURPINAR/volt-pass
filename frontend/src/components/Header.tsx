@@ -39,7 +39,6 @@ export function Header({
       }}
     >
       <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-6">
-        {/* [ARAYUZ] Marka logosu ve başlık alanı */}
         <button
           type="button"
           onClick={() => onSelectTab("events")}
@@ -80,7 +79,6 @@ export function Header({
           </span>
         </button>
 
-        {/* [ARAYUZ] Dört ana ekran sekmesi */}
         <nav
           aria-label="Ana gezinme"
           className="hidden items-center gap-1 md:flex"
@@ -119,7 +117,6 @@ export function Header({
           })}
         </nav>
 
-        {/* [ARAYUZ] Canlı SSE durumu ve tek tıkla tema anahtarı */}
         <div className="flex shrink-0 items-center gap-2.5">
           <div
             className="flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium"
@@ -154,7 +151,6 @@ export function Header({
         </div>
       </div>
 
-      {/* [ARAYUZ] Mobil ekranlar için yatay taşmasız dört sütunlu sekme şeridi */}
       <nav
         aria-label="Mobil gezinme"
         className="grid grid-cols-4 gap-1 border-t px-2 py-1.5 md:hidden"

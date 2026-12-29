@@ -26,7 +26,6 @@ router = APIRouter(prefix="/api", tags=["gate"])
 @router.post("/gate/verify", response_model=GateVerifyResponse)
 def verify_gate_route(payload: GateVerifyRequest, request: Request) -> GateVerifyResponse:
     """Kapıda okutulan QR kodunu dört senaryoya göre atomik doğrular."""
-    # [ROTA] Kapı doğrulaması yürütülür ve canlı SSE olayı yayınlanır
     db_path: Path = request.app.state.db_path
     outcome = verify_gate_qr(db_path=db_path, qr_payload=payload.qr_payload)
 
@@ -62,7 +61,6 @@ def get_gate_logs(
     ),
 ) -> list[GateAuditLogResponse]:
     """Kapı denetim kayıtlarını en yeniden eskiye listeler."""
-    # [ROTA] Filtrelenebilir kapı denetim günlüğü okunur
     db_path: Path = request.app.state.db_path
     rows = list_gate_logs(db_path=db_path, limit=limit, event_id=event_id, result=result)
     return [GateAuditLogResponse(**row) for row in rows]
@@ -74,7 +72,6 @@ def get_metrics_route(
     event_id: int | None = Query(default=None, gt=0),
 ) -> OperationsMetricsResponse:
     """Canlı doluluk, gelir, kapı girişi ve etkinlik kırılım metriklerini döndürür."""
-    # [ROTA] Süresi dolan kilitler temizlenir ve canlı operasyon metrikleri döner
     db_path: Path = request.app.state.db_path
     expired_count = cleanup_expired_locks(db_path)
     if expired_count > 0:
@@ -93,7 +90,6 @@ def get_transitions_route(
     event_id: int | None = Query(default=None, gt=0),
 ) -> list[StateTransitionResponse]:
     """Koltuk ve bilet yaşam döngüsü durum geçişlerini listeler."""
-    # [ROTA] Canlı durum geçiş günlüğü en yeniden eskiye döner
     db_path: Path = request.app.state.db_path
     rows = list_state_transitions(db_path=db_path, limit=limit, event_id=event_id)
     return [StateTransitionResponse(**row) for row in rows]

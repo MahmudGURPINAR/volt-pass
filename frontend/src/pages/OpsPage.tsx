@@ -169,7 +169,6 @@ export function OpsPage({
     void loadRaceEventDetail(raceEventId);
   }, [raceEventId, loadRaceEventDetail]);
 
-  // [IS-MANTIGI] Tüm canlı SSE olaylarında metrikler, geçişler ve koltuk listesi güncellenir
   useEffect(() => {
     if (!lastStreamEvent || streamVersion === 0) {
       return;
@@ -211,7 +210,6 @@ export function OpsPage({
     return transitions.filter((entry) => String(entry.event_id) === transitionEventFilter);
   }, [transitions, transitionEventFilter]);
 
-  // [KOMUT] Demo verisi sıfırlanır ve üç başlangıç etkinliği geri yüklenir
   async function handleConfirmDemoReset() {
     setResetting(true);
     setPageError(null);
@@ -237,7 +235,6 @@ export function OpsPage({
     }
   }
 
-  // [IS-MANTIGI] Aynı koltuk için 20 gerçek paralel kilit isteği eşzamanlı gönderilir
   async function handleRunConcurrencyTest() {
     if (raceEventId === null || raceSeatId === null || !raceEventDetail || runningRace) {
       return;
@@ -271,7 +268,6 @@ export function OpsPage({
     }
   }
 
-  // [KOMUT] Yarış testini kazanan geçici kilit tek tıkla bırakılır
   async function handleReleaseWinnerLock() {
     if (!raceRun?.winnerToken || raceRun.winnerReleased || releasingWinner) {
       return;
@@ -327,7 +323,6 @@ export function OpsPage({
 
   return (
     <div className="space-y-5">
-      {/* [ARAYUZ] Operasyon başlığı ve çift onaylı Demo Sıfırla kontrolü */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold leading-none md:text-[28px]">
@@ -407,7 +402,6 @@ export function OpsPage({
         </div>
       )}
 
-      {/* [ARAYUZ] Dört canlı operasyon metrik kartı */}
       {loading && !metrics ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[1, 2, 3, 4].map((item) => (
@@ -483,7 +477,6 @@ export function OpsPage({
         </div>
       ) : null}
 
-      {/* [ARAYUZ] Etkinlik bazlı canlı doluluk ve gelir kırılım tablosu */}
       <section className="vp-card overflow-hidden" aria-label="Etkinlik bazlı durum">
         <div
           className="border-b px-4 py-3.5 md:px-5"
@@ -598,7 +591,6 @@ export function OpsPage({
         </div>
       </section>
 
-      {/* [ARAYUZ] 20 paralel gerçek HTTP istekli yarış durumu laboratuvarı */}
       <section className="vp-card p-4 md:p-5" aria-label="Yarış durumu laboratuvarı">
         <div
           className="mb-4 flex flex-col gap-2 border-b pb-3.5 sm:flex-row sm:items-end sm:justify-between"
@@ -810,7 +802,6 @@ export function OpsPage({
         )}
       </section>
 
-      {/* [ARAYUZ] Koltuk ve bilet yaşam döngüsü durum geçiş günlüğü */}
       <section className="vp-card overflow-hidden" aria-label="Durum geçiş günlüğü">
         <div
           className="flex flex-col gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between md:px-5"

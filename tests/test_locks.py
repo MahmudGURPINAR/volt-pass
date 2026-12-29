@@ -139,7 +139,7 @@ def test_conflict_and_atomic_multi_seat_rollback(client: TestClient) -> None:
     assert conflict_resp.status_code == 409
     assert conflict_resp.json()["conflicting_seat_codes"] == [seat_a["seat_code"]]
 
-    # [IS-MANTIGI] Çakışma sonrası boş koltuk AVAILABLE, ilk koltuk sahip kilidinde kalmalıdır
+    # Çakışma sonrası boş koltuk AVAILABLE, ilk koltuk sahip kilidinde kalmalıdır
     refreshed = client.get(f"/api/events/{event_id}").json()
     seats_by_id = {seat["id"]: seat for seat in refreshed["seats"]}
     assert seats_by_id[seat_a["id"]]["status"] == "LOCKED"
@@ -322,7 +322,7 @@ def test_background_worker_cleans_expired_lock_without_requests(db_path: Path) -
                 (past_iso, seat_id),
             )
 
-        # [IS-MANTIGI] Hiç API çağrısı yapmadan yalnızca DB durumu gözlemlenir
+        # Hiç API çağrısı yapmadan yalnızca DB durumu gözlemlenir
         cleaned = False
         deadline = time.monotonic() + 2.0
         while time.monotonic() < deadline:

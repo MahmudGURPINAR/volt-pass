@@ -27,13 +27,27 @@ import type {
   TicketStatus,
 } from "./types";
 
-// [AYAR] API kök adresi ortam değişkeninden okunur
-export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8020";
+function resolveApiBase(): string {
+  const configured = import.meta.env.VITE_API_BASE;
+  if (typeof configured === "string") {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  return import.meta.env.DEV ? "http://127.0.0.1:8020" : "";
+}
+
+export const API_BASE = resolveApiBase();
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE}${normalizedPath}`;
+}
 
 const ISO_EVENT_DATE_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
-// [IS-MANTIGI] ISO etkinlik tarihlerini okunaklı Türkçe biçime dönüştürür
 export function formatEventDate(raw: string): string {
   const trimmed = raw.trim();
   const match = ISO_EVENT_DATE_RE.exec(trimmed);
@@ -121,7 +135,6 @@ function extractErrorDetails(payload: unknown, fallbackMessage: string): {
   return { detail: fallbackMessage, conflictingSeatCodes };
 }
 
-// [IS-MANTIGI] Tüm HTTP çağrıları tek tip hata nesnesiyle sarmalanır
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
@@ -212,7 +225,6 @@ export interface LockProbeResult {
   detail: string;
 }
 
-// [IS-MANTIGI] Yarış testi için tekil kilit isteği ham durum ve süreyle ölçülür
 export async function runSingleLockProbe(
   eventId: number,
   seatId: number,
@@ -279,6 +291,9 @@ export function checkoutOrder(
 export function listTickets(params?: {
   eventId?: number;
   status?: TicketStatus;
+  limit?: number;
+  offset?: number;
+  includeQrSvg?: boolean;
 }): Promise<TicketResponse[]> {
   const search = new URLSearchParams();
   if (params?.eventId !== undefined) {
@@ -287,12 +302,21 @@ export function listTickets(params?: {
   if (params?.status !== undefined) {
     search.set("status", params.status);
   }
+  if (params?.limit !== undefined) {
+    search.set("limit", String(params.limit));
+  }
+  if (params?.offset !== undefined) {
+    search.set("offset", String(params.offset));
+  }
+  if (params?.includeQrSvg !== undefined) {
+    search.set("include_qr_svg", String(params.includeQrSvg));
+  }
   const suffix = search.toString() ? `?${search.toString()}` : "";
   return apiRequest<TicketResponse[]>(`/api/tickets${suffix}`);
 }
 
 export function getTicketQrSvgUrl(ticketCode: string): string {
-  return `${API_BASE}/api/tickets/${encodeURIComponent(ticketCode)}/qr.svg`;
+  return resolveApiUrl(`/api/tickets/${encodeURIComponent(ticketCode)}/qr.svg`);
 }
 
 export function cancelTicket(ticketCode: string): Promise<TicketResponse> {
@@ -347,7 +371,6 @@ export function listStateTransitions(params?: {
   return apiRequest<StateTransitionResponse[]>(`/api/operations/transitions${suffix}`);
 }
 
-// [IS-MANTIGI] SSE canlı olay akışı dinleyicileri bağlanır ve yönetilir
 export function subscribeEventStream(
   onEvent: (event: StreamEvent) => void,
   onStatus: (status: StreamStatus) => void,

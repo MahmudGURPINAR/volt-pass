@@ -54,7 +54,6 @@ export function SeatGrid({
   feedback,
   onSeatClick,
 }: SeatGridProps) {
-  // [IS-MANTIGI] Koltuklar kategori ve sıra etiketi düzeninde gruplanır
   const sections = useMemo<CategorySection[]>(() => {
     const rowMap = new Map<string, SeatRowGroup>();
 
@@ -99,7 +98,6 @@ export function SeatGrid({
 
   return (
     <section className="vp-card p-4 md:p-5" aria-label="Salon koltuk haritası">
-      {/* [ARAYUZ] Etkinlik üst bilgisi ve dört durumlu koltuk açıklaması */}
       <div
         className="mb-4 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-end sm:justify-between"
         style={{ borderColor: "var(--border-subtle)" }}
@@ -201,7 +199,6 @@ export function SeatGrid({
         </div>
       )}
 
-      {/* [ARAYUZ] Sahne konum şeridi */}
       <div
         className="mb-5 flex h-9 items-center justify-center rounded-[6px] border"
         style={{
@@ -217,7 +214,6 @@ export function SeatGrid({
         </span>
       </div>
 
-      {/* [ARAYUZ] Kademeli sıra ve sütun koltuk haritası */}
       <div className="space-y-5 overflow-x-auto pb-1">
         {sections.map((section) => (
           <div key={section.category}>

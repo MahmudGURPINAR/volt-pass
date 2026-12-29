@@ -46,7 +46,6 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        # [AYAR] Veritabanı, SSE merkezi ve arka plan kilit temizleyici başlatılır
         resolved_path = Path(db_path) if db_path is not None else get_db_path()
         application.state.db_path = resolved_path
         application.state.sse_hub = sse_hub
@@ -70,7 +69,6 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
     )
     application.state.sse_hub = sse_hub
 
-    # [AYAR] Yalnızca yerel ön yüz kaynaklarına CORS izni verilir
     application.add_middleware(
         CORSMiddleware,
         allow_origins=CORS_ORIGINS,
@@ -87,7 +85,6 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
 
     @application.get("/api/health", response_model=HealthResponse)
     def health_check(request: Request) -> HealthResponse:
-        # [ROTA] Sistem sağlık, WAL modu ve başlangıç özetini döndürür
         target_path: Path = request.app.state.db_path
         with read_connection(target_path) as conn:
             db_mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()

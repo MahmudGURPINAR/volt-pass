@@ -97,7 +97,7 @@ export function CartDrawer({
   const lockedSeats = activeLock?.seats ?? [];
   const totalAmount = lockedSeats.reduce((sum, seat) => sum + seat.price, 0);
 
-  // [IS-MANTIGI] Sunucu UTC farkı korunarak canlı geri sayım işletilir
+  // Sunucu saat farkı korunarak canlı geri sayım işletilir
   useEffect(() => {
     if (!activeLock || activeLock.seats.length === 0) {
       setRemainingSeconds(0);
@@ -149,7 +149,6 @@ export function CartDrawer({
     return freshKey;
   }
 
-  // [IS-MANTIGI] Kararlı Idempotency-Key ile dört senaryolu ödeme yürütülür
   async function handleCheckoutSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!activeLock || activeLock.seats.length === 0) {
@@ -225,7 +224,6 @@ export function CartDrawer({
         </span>
       </div>
 
-      {/* [ARAYUZ] Sunucu saatine bağlı kilit geri sayım çubuğu */}
       {lockedSeats.length > 0 && (
         <div
           className="mt-3.5 flex items-center justify-between rounded-[6px] border px-3 py-2"
@@ -250,7 +248,6 @@ export function CartDrawer({
         </div>
       )}
 
-      {/* [ARAYUZ] Seçili koltuk listesi veya boş sepet yönlendirmesi */}
       <div className="mt-4">
         {lockedSeats.length === 0 ? (
           <div
@@ -343,7 +340,6 @@ export function CartDrawer({
         )}
       </div>
 
-      {/* [ARAYUZ] Alıcı bilgileri ve dört ödeme senaryosu formu */}
       <form onSubmit={handleCheckoutSubmit} className="mt-4 space-y-3.5 border-t pt-4" style={{ borderColor: "var(--border-subtle)" }}>
         <div className="space-y-2.5">
           <label className="block">
@@ -441,7 +437,6 @@ export function CartDrawer({
         </button>
       </form>
 
-      {/* [ARAYUZ] Son ödeme işlemi özet kartı */}
       {lastResult && (
         <div
           className="mt-4 rounded-[8px] border p-3.5 text-xs"

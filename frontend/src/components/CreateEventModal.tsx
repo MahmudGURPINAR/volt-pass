@@ -87,7 +87,6 @@ export function CreateEventModal({ open, onClose, onCreated }: CreateEventModalP
       ? parsedRows * parsedCols
       : null;
 
-  // [IS-MANTIGI] Form alanları doğrulanır ve yeni etkinlik kaydedilir
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);

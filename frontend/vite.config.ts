@@ -4,7 +4,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// [AYAR] Sabit 5175 yerel portu ile Vite yapılandırılır
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {

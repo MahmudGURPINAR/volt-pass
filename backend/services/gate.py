@@ -93,7 +93,6 @@ def verify_gate_qr(db_path: Path, qr_payload: str) -> dict[str, Any]:
     with write_transaction(db_path) as conn:
         now_iso = utc_now_iso()
 
-        # [IS-MANTIGI] 1. Senaryo: Bozuk veya imzası uyuşmayan QR reddedilir
         if parsed is None:
             hint_code = extract_ticket_code_hint(cleaned_payload)
             detail = "Geçersiz veya değiştirilmiş QR imzası; giriş reddedildi."
@@ -162,7 +161,6 @@ def verify_gate_qr(db_path: Path, qr_payload: str) -> dict[str, Any]:
         buyer_email = str(ticket_row["buyer_email"])
         current_status = str(ticket_row["status"])
 
-        # [IS-MANTIGI] 2. Senaryo: İptal edilmiş bilet kapıdan geçirilmez
         if current_status == "CANCELLED":
             detail = "Bu bilet iptal edilmiş; kapı girişine izin verilmedi."
             conn.execute(
@@ -190,7 +188,6 @@ def verify_gate_qr(db_path: Path, qr_payload: str) -> dict[str, Any]:
                 cancelled_at=ticket_row["cancelled_at"],
             )
 
-        # [IS-MANTIGI] 3. Senaryo: Daha önce okutulmuş bilet tekrar kabul edilmez
         if current_status == "CHECKED_IN":
             previous_time = str(ticket_row["checked_in_at"])
             detail = f"Bu bilet daha önce kullanılmış (önceki giriş: {previous_time})."
@@ -219,7 +216,6 @@ def verify_gate_qr(db_path: Path, qr_payload: str) -> dict[str, Any]:
                 previous_checked_in_at=previous_time,
             )
 
-        # [IS-MANTIGI] 4. Senaryo: Geçerli bilet atomik güncellemeyle içeri alınır
         update_cursor = conn.execute(
             """
             UPDATE tickets

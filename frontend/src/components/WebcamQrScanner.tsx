@@ -42,7 +42,6 @@ export function WebcamQrScanner({ onDetected, busy = false }: WebcamQrScannerPro
   busyRef.current = busy;
   onDetectedRef.current = onDetected;
 
-  // [IS-MANTIGI] Tüm kamera akış izleri ve tarama döngüsü güvenle kapatılır
   const stopCamera = useCallback((nextState: CameraState = "idle") => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -119,7 +118,7 @@ export function WebcamQrScanner({ onDetected, busy = false }: WebcamQrScannerPro
     rafRef.current = window.requestAnimationFrame(tick);
   }, []);
 
-  // [IS-MANTIGI] Kamera yalnızca kullanıcı isteğiyle pasif-güvenli başlatılır
+  // Kamera yalnızca kullanıcı etkileşimiyle açılır
   async function handleStartCamera() {
     if (cameraState === "starting" || cameraState === "active") {
       return;
@@ -184,7 +183,6 @@ export function WebcamQrScanner({ onDetected, busy = false }: WebcamQrScannerPro
         )}
       </div>
 
-      {/* [ARAYUZ] Kamera önizlemesi veya pasif durum bildirimi */}
       <div
         className="relative overflow-hidden rounded-[6px] border"
         style={{

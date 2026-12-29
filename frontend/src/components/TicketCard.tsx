@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Download, RotateCcw, ScanLine } from "lucide-react";
 
-import { formatEventDate } from "../api";
+import { formatEventDate, resolveApiUrl } from "../api";
 import type { TicketResponse } from "../types";
 
 interface TicketCardProps {
@@ -65,21 +65,33 @@ export function TicketCard({
   };
   const isCancelDisabled =
     cancelling || ticket.status === "CANCELLED" || ticket.status === "CHECKED_IN";
-  const qrDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ticket.qr_svg)}`;
+  const qrSvgUrl = resolveApiUrl(ticket.qr_svg_url);
   const checkedInFormatted = formatTimestamp(ticket.checked_in_at);
   const cancelledFormatted = formatTimestamp(ticket.cancelled_at);
 
-  // [KOMUT] İmzalı SVG QR verisi yerel dosya olarak indirilir
-  function handleDownloadSvg() {
-    const blob = new Blob([ticket.qr_svg], { type: "image/svg+xml;charset=utf-8" });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = `${ticket.ticket_code}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(objectUrl);
+  async function handleDownloadSvg() {
+    try {
+      const response = await fetch(qrSvgUrl);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${ticket.ticket_code}.svg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      const link = document.createElement("a");
+      link.href = qrSvgUrl;
+      link.download = `${ticket.ticket_code}.svg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
   }
 
   async function handleConfirmCancel() {
@@ -92,11 +104,9 @@ export function TicketCard({
       className="flex overflow-hidden rounded-[8px] border border-[#E5E5E5] bg-[#FFFFFF] text-[#0A0A0A]"
       aria-label={`Dijital bilet ${ticket.ticket_code}`}
     >
-      {/* [ARAYUZ] Sol kenar tam boy asit limon geçiş şeridi */}
       <div className="w-2 shrink-0 bg-[#DDFC1A]" aria-hidden="true" />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* [ARAYUZ] Kart üst başlık, mekan ve bilet durum alanı */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E5E5] px-4 py-3.5 md:px-5">
           <div className="min-w-0 flex-1">
             <div className="font-mono-num text-[11px] uppercase tracking-wider text-[#525252]">
@@ -121,7 +131,6 @@ export function TicketCard({
           </div>
         </div>
 
-        {/* [ARAYUZ] Bilet bilgileri ızgarası ve taranabilir SVG QR çerçevesi */}
         <div className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_156px] md:px-5">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
             <div>
@@ -195,8 +204,9 @@ export function TicketCard({
 
           <div className="flex flex-col items-center justify-center rounded-[6px] border border-[#E5E5E5] bg-[#FFFFFF] p-2.5">
             <img
-              src={qrDataUri}
+              src={qrSvgUrl}
               alt={`QR ${ticket.ticket_code}`}
+              loading="lazy"
               className={`h-32 w-32 object-contain ${
                 ticket.status === "CANCELLED" ? "opacity-40" : ""
               }`}
@@ -207,12 +217,11 @@ export function TicketCard({
           </div>
         </div>
 
-        {/* [ARAYUZ] Yalnızca üç sade bilet aksiyonu */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3 md:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleDownloadSvg}
+              onClick={() => void handleDownloadSvg()}
               className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#D4D4D4] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#0A0A0A] transition-colors hover:bg-[#F5F5F5]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />

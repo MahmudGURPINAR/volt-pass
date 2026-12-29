@@ -217,7 +217,7 @@ class TicketResponse(BaseModel):
     buyer_name: str
     buyer_email: str
     qr_payload: str
-    qr_svg: str
+    qr_svg: str | None = None
     qr_svg_url: str
     status: str
     checked_in_at: str | None = None

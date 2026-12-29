@@ -131,7 +131,7 @@ def test_seed_events_tiers_prices_and_zero_sales(db_path: Path) -> None:
 
         assert total_seats == 210
 
-        # [VERI] İlk açılışta hiçbir sahte satış, bilet veya günlük kaydı olmamalıdır
+        # İlk açılışta sahte satış, bilet veya günlük kaydı bulunmamalıdır
         assert int(conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]) == 0
         assert int(conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]) == 0
         assert int(conn.execute("SELECT COUNT(*) FROM gate_audit_logs").fetchone()[0]) == 0

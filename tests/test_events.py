@@ -57,7 +57,7 @@ def test_create_custom_event_tiers_and_validation(client: TestClient) -> None:
     assert created["available_seats"] == 40
     assert len(created["seats"]) == 40
 
-    # [VERI] 5 sıra için (5+2)//4 = 1 -> 1 VIP (A), 3 STANDARD (B-D), 1 BALCONY (E)
+    # 5 sıra için (5+2)//4 = 1 -> 1 VIP (A), 3 STANDARD (B-D), 1 BALCONY (E)
     vip_seats = [seat for seat in created["seats"] if seat["category"] == "VIP"]
     standard_seats = [seat for seat in created["seats"] if seat["category"] == "STANDARD"]
     balcony_seats = [seat for seat in created["seats"] if seat["category"] == "BALCONY"]

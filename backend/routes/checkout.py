@@ -29,7 +29,6 @@ def checkout_order(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> CheckoutResponse:
     """Idempotency-Key ile korumalı dört senaryolu ödeme işlemini yürütür."""
-    # [ROTA] Zorunlu Idempotency-Key doğrulanır ve ödeme senaryosu işletilir
     if idempotency_key is None or not idempotency_key.strip():
         raise HTTPException(
             status_code=422,
@@ -93,18 +92,26 @@ def get_tickets(
         default=None,
         alias="status",
     ),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    include_qr_svg: bool = Query(False),
 ) -> list[TicketResponse]:
-    """Oluşturulan biletleri isteğe bağlı etkinlik ve durum filtresiyle listeler."""
-    # [ROTA] Biletler satır içi SVG QR kodlarıyla birlikte listelenir
+    """Oluşturulan biletleri isteğe bağlı filtre, sayfalama ve SVG QR ile listeler."""
     db_path: Path = request.app.state.db_path
-    items = list_tickets(db_path=db_path, event_id=event_id, status_filter=ticket_status)
+    items = list_tickets(
+        db_path=db_path,
+        event_id=event_id,
+        status_filter=ticket_status,
+        limit=limit,
+        offset=offset,
+        include_qr_svg=include_qr_svg,
+    )
     return [TicketResponse(**item) for item in items]
 
 
 @router.get("/tickets/{ticket_code}/qr.svg")
 def download_ticket_qr_svg(ticket_code: str, request: Request) -> Response:
     """Belirtilen biletin indirilebilir SVG QR dosyasını döndürür."""
-    # [ROTA] Güvenli dosya adıyla indirilebilir SVG QR yanıtı üretilir
     db_path: Path = request.app.state.db_path
     try:
         resolved_code, svg_content = get_ticket_qr_svg(db_path=db_path, ticket_code=ticket_code)
@@ -122,7 +129,6 @@ def download_ticket_qr_svg(ticket_code: str, request: Request) -> Response:
 @router.post("/tickets/{ticket_code}/cancel", response_model=TicketResponse)
 def cancel_ticket_route(ticket_code: str, request: Request) -> TicketResponse:
     """Geçerli bileti iptal edip koltuğu yeniden satışa açar."""
-    # [ROTA] Bilet iptal edilir ve koltuk müsait duruma döner
     db_path: Path = request.app.state.db_path
     try:
         updated = cancel_ticket(db_path=db_path, ticket_code=ticket_code)

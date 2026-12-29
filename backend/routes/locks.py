@@ -20,7 +20,6 @@ router = APIRouter(prefix="/api", tags=["locks"])
 @router.post("/locks", response_model=LockResponse, status_code=status.HTTP_201_CREATED)
 def create_lock(payload: LockRequest, request: Request) -> LockResponse | JSONResponse:
     """Seçilen 1 ile 4 arası koltuğu atomik olarak kilitler."""
-    # [ROTA] Çoklu koltuk kilidi alınır, çakışmada 409 döner
     db_path: Path = request.app.state.db_path
     try:
         result = lock_seats(
@@ -67,7 +66,6 @@ def delete_lock(
     seat_id: int | None = Query(default=None, gt=0),
 ) -> LockReleaseResponse:
     """Kilit anahtarına ait tek koltuğu veya tüm koltukları serbest bırakır."""
-    # [ROTA] Kullanıcı isteğiyle koltuk kilidi çözülür
     db_path: Path = request.app.state.db_path
     result = release_lock(db_path=db_path, lock_token=lock_token, seat_id=seat_id)
     if result["released_count"] > 0:

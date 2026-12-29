@@ -1,10 +1,12 @@
 """Etkinlik CRUD, kilit süresi ayarları ve demo sıfırlama HTTP rotaları."""
 
+import os
+import secrets
 import sqlite3
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from backend.config import MAX_SEATS_PER_LOCK
 from backend.database import (
@@ -77,6 +79,24 @@ EVENT_SUMMARY_LIST_SQL = EVENT_SUMMARY_BASE_SQL + "\nORDER BY e.id ASC\n"
 EVENT_SUMMARY_BY_ID_SQL = EVENT_SUMMARY_BASE_SQL + "\nWHERE e.id = ?\n"
 
 
+def require_admin_key(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> None:
+    """VOLT_PASS_ADMIN_KEY tanımlıysa X-Admin-Key başlığını sabit zamanlı doğrular."""
+    expected_key = os.environ.get("VOLT_PASS_ADMIN_KEY", "").strip()
+    if not expected_key:
+        return
+    provided_key = (x_admin_key or "").strip()
+    if not provided_key or not secrets.compare_digest(
+        provided_key.encode("utf-8"),
+        expected_key.encode("utf-8"),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Yönetici anahtarı eksik veya geçersiz.",
+        )
+
+
 def _fetch_event_detail(conn: sqlite3.Connection, event_id: int) -> dict[str, Any] | None:
     row = conn.execute(EVENT_SUMMARY_BY_ID_SQL, (event_id,)).fetchone()
     if row is None:
@@ -118,7 +138,11 @@ def update_lock_ttl(payload: UpdateLockTTLRequest, request: Request) -> Settings
     return SettingsResponse(lock_ttl_seconds=ttl, max_seats_per_lock=MAX_SEATS_PER_LOCK)
 
 
-@router.post("/demo/reset", response_model=DemoResetResponse)
+@router.post(
+    "/demo/reset",
+    response_model=DemoResetResponse,
+    dependencies=[Depends(require_admin_key)],
+)
 def reset_demo(request: Request) -> DemoResetResponse:
     """Tüm veriyi sıfırlayıp üç boş örnek etkinliği geri yükler."""
     # [ROTA] Demo veritabanı ilk başlangıç durumuna döndürülür
@@ -221,7 +245,11 @@ def create_event(payload: EventCreateRequest, request: Request) -> EventDetailRe
     )
 
 
-@router.delete("/events/{event_id}", response_model=EventDeleteResponse)
+@router.delete(
+    "/events/{event_id}",
+    response_model=EventDeleteResponse,
+    dependencies=[Depends(require_admin_key)],
+)
 def delete_event(event_id: int, request: Request) -> EventDeleteResponse:
     """Belirtilen etkinliği ve ilişkili koltuklarını siler."""
     # [ROTA] Etkinlik silinir, bağlı koltuklar otomatik kaldırılır

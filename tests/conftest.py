@@ -11,9 +11,10 @@ from backend.main import create_app
 
 @pytest.fixture(autouse=True)
 def isolate_signing_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Testlerin proje kökünde yerel imza anahtarı bırakmasını engeller."""
+    """Test ortamını dış anahtar değişkenlerinden ve kök dosyalarından izole eder."""
     monkeypatch.delenv("VOLT_PASS_SIGNING_KEY", raising=False)
     monkeypatch.delenv("VOLT_PASS_ENV", raising=False)
+    monkeypatch.delenv("VOLT_PASS_ADMIN_KEY", raising=False)
     monkeypatch.setenv("VOLT_PASS_SIGNING_KEY_PATH", str(tmp_path / ".signing_key"))
 
 

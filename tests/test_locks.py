@@ -1,6 +1,8 @@
 """Atomik çoklu koltuk kilitleme, süre dolumu ve paralel yarış testleri."""
 
 import asyncio
+import logging
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,11 +10,14 @@ from datetime import timedelta
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
+import backend.main as main_module
 from backend.database import format_utc_iso, init_db, read_connection, utc_now, write_transaction
-from backend.main import create_app
+from backend.main import _expiry_cleanup_worker, create_app
 from backend.services.locks import SeatConflictError, lock_seats
+from backend.services.sse import EventBroadcaster
 
 
 def _first_event_seats(client: TestClient) -> tuple[int, list[dict]]:
@@ -345,6 +350,46 @@ def test_background_worker_cleans_expired_lock_without_requests(db_path: Path) -
         assert expired_row is not None
         assert expired_row["from_state"] == "LOCKED"
         assert expired_row["actor"] == "SYSTEM"
+
+
+def test_expiry_worker_survives_transient_operational_error(
+    monkeypatch: pytest.MonkeyPatch,
+    db_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Geçici sqlite3.OperationalError arka plan temizleyici görevini sonlandırmamalıdır."""
+    attempts = 0
+
+    def flaky_cleanup(_path: Path) -> int:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return 1
+
+    monkeypatch.setattr(main_module, "cleanup_expired_locks", flaky_cleanup)
+
+    async def run_worker_check() -> None:
+        hub = EventBroadcaster()
+        _, queue = hub.subscribe()
+        task = asyncio.create_task(_expiry_cleanup_worker(db_path, 0.01, hub))
+        try:
+            event = await asyncio.wait_for(queue.get(), timeout=2.0)
+            assert event is not None
+            assert event["type"] == "seats_updated"
+            assert event["action"] == "expired"
+            assert event["expired_count"] == 1
+            assert not task.done()
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(run_worker_check())
+
+    assert attempts >= 2
+    assert any("Arka plan kilit temizleyici" in record.message for record in caplog.records)
 
 
 def test_parallel_threads_lock_same_seat_only_one_wins(db_path: Path) -> None:

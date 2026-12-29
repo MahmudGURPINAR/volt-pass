@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.database import read_connection
@@ -171,3 +172,111 @@ def test_demo_reset_restores_clean_seed_state(client: TestClient, db_path: Path)
             conn.execute("SELECT COUNT(*) FROM state_transitions").fetchone()[0]
         )
     assert transitions_count == 0
+
+
+def test_create_event_validates_iso_event_date(client: TestClient) -> None:
+    """event_date geçerli ISO/seed/modal biçimlerini kabul etmeli, geçersiz metne 422 dönmelidir."""
+    base_payload = {
+        "title": "Tarih Doğrulama Etkinliği",
+        "category": "Konser",
+        "venue": "Açık Sahne",
+        "rows_count": 3,
+        "cols_count": 4,
+        "vip_price": 1500,
+        "standard_price": 1000,
+        "balcony_price": 600,
+    }
+
+    for valid_date in (
+        "2027-02-14T20:30:00",
+        "2026-06-20 20:30",
+        "2027-08-15",
+        "2027-09-01T19:00:00Z",
+    ):
+        resp = client.post("/api/events", json=dict(base_payload, event_date=valid_date))
+        assert resp.status_code == 201
+        assert resp.json()["event_date"] == valid_date
+
+    for invalid_date in (
+        "yarın akşam",
+        "20/06/2026",
+        "2027-13-40T25:00:00",
+        "2027-02-30",
+        "    ",
+    ):
+        resp = client.post("/api/events", json=dict(base_payload, event_date=invalid_date))
+        assert resp.status_code == 422
+
+
+def test_optional_admin_key_protects_delete_and_demo_reset(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """VOLT_PASS_ADMIN_KEY boşken açık, doluyken yalnızca doğru X-Admin-Key ile erişilebilir."""
+    # 1. Env boşken mevcut demo akışı çalışır
+    monkeypatch.delenv("VOLT_PASS_ADMIN_KEY", raising=False)
+    assert client.post("/api/demo/reset").status_code == 200
+    events = client.get("/api/events").json()
+    assert client.delete(f"/api/events/{events[0]['id']}").status_code == 200
+
+    # 2. Env doluyken eksik veya hatalı X-Admin-Key -> 403 Forbidden
+    monkeypatch.setenv("VOLT_PASS_ADMIN_KEY", "volt-admin-secret-2026")
+    remaining_id = events[1]["id"]
+    assert client.post("/api/demo/reset").status_code == 403
+    assert (
+        client.post("/api/demo/reset", headers={"X-Admin-Key": "yanlis-anahtar"}).status_code
+        == 403
+    )
+    assert client.delete(f"/api/events/{remaining_id}").status_code == 403
+    assert (
+        client.delete(
+            f"/api/events/{remaining_id}",
+            headers={"X-Admin-Key": "yanlis-anahtar"},
+        ).status_code
+        == 403
+    )
+    assert client.get(f"/api/events/{remaining_id}").status_code == 200
+
+    # 3. Env doluyken doğru X-Admin-Key -> 200 OK
+    valid_headers = {"X-Admin-Key": "volt-admin-secret-2026"}
+    del_resp = client.delete(f"/api/events/{remaining_id}", headers=valid_headers)
+    assert del_resp.status_code == 200
+    assert del_resp.json() == {"deleted": True, "event_id": remaining_id}
+
+    reset_resp = client.post("/api/demo/reset", headers=valid_headers)
+    assert reset_resp.status_code == 200
+    assert reset_resp.json()["events_count"] == 3
+
+
+def test_cors_preflight_enforces_explicit_methods_and_headers(client: TestClient) -> None:
+    """CORS ön kontrolü açık yöntem ve başlık beyaz listesini uygulamalıdır."""
+    origin = "http://localhost:5175"
+    allowed = client.options(
+        "/api/demo/reset",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type, Idempotency-Key, X-Admin-Key",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == origin
+    allowed_methods = {
+        item.strip() for item in allowed.headers.get("access-control-allow-methods", "").split(",")
+    }
+    assert allowed_methods == {"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
+    allowed_headers = {
+        item.strip().lower()
+        for item in allowed.headers.get("access-control-allow-headers", "").split(",")
+    }
+    assert {"content-type", "idempotency-key", "x-admin-key"}.issubset(allowed_headers)
+
+    disallowed_header = client.options(
+        "/api/demo/reset",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-Disallowed-Header",
+        },
+    )
+    assert disallowed_header.status_code == 400

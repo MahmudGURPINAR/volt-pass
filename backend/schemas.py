@@ -1,6 +1,7 @@
 """API istek ve yanıtları için Pydantic doğrulama modelleri."""
 
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -70,12 +71,24 @@ class EventCreateRequest(BaseModel):
     standard_price: int = Field(gt=0)
     balcony_price: int = Field(gt=0)
 
-    @field_validator("title", "category", "venue", "event_date")
+    @field_validator("title", "category", "venue")
     @classmethod
     def strip_required_text(cls, value: str) -> str:
         cleaned = value.strip()
         if len(cleaned) < 2:
             raise ValueError("Metin alanı boş bırakılamaz.")
+        return cleaned
+
+    @field_validator("event_date")
+    @classmethod
+    def validate_event_date(cls, value: str) -> str:
+        cleaned = value.strip()
+        try:
+            datetime.fromisoformat(cleaned)
+        except ValueError as exc:
+            raise ValueError(
+                "Etkinlik tarihi geçerli bir ISO tarih-saat biçiminde olmalıdır."
+            ) from exc
         return cleaned
 
 

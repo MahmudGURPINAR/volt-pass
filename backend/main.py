@@ -1,6 +1,7 @@
 """FastAPI uygulama fabrikası, yaşam döngüsü, CORS, SSE ve arka plan temizleyici."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -15,6 +16,8 @@ from backend.schemas import HealthResponse
 from backend.services.locks import cleanup_expired_locks
 from backend.services.sse import EventBroadcaster
 
+logger = logging.getLogger(__name__)
+
 
 async def _expiry_cleanup_worker(
     db_path: Path,
@@ -23,13 +26,18 @@ async def _expiry_cleanup_worker(
 ) -> None:
     """Süresi dolmuş koltuk kilitlerini belirli aralıkla temizler ve SSE yayını yapar."""
     while True:
-        await asyncio.sleep(interval_seconds)
-        expired_count = await asyncio.to_thread(cleanup_expired_locks, db_path)
-        if expired_count > 0:
-            sse_hub.publish(
-                "seats_updated",
-                {"action": "expired", "expired_count": expired_count},
-            )
+        try:
+            await asyncio.sleep(interval_seconds)
+            expired_count = await asyncio.to_thread(cleanup_expired_locks, db_path)
+            if expired_count > 0:
+                sse_hub.publish(
+                    "seats_updated",
+                    {"action": "expired", "expired_count": expired_count},
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Arka plan kilit temizleyici turunda hata oluştu.")
 
 
 def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> FastAPI:
@@ -67,8 +75,8 @@ def create_app(db_path: Path | None = None, expiry_interval: float = 1.0) -> Fas
         CORSMiddleware,
         allow_origins=CORS_ORIGINS,
         allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Idempotency-Key", "X-Admin-Key"],
     )
 
     application.include_router(events.router)

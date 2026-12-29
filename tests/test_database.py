@@ -1,5 +1,6 @@
 """SQLite WAL ayarları, şema, boş başlangıç etkinlikleri ve sağlık ucu testleri."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -201,3 +202,40 @@ def test_health_endpoint_returns_expected_summary(client: TestClient) -> None:
         "events_count": 3,
         "lock_ttl_seconds": DEFAULT_LOCK_TTL_SECONDS,
     }
+
+
+def test_init_db_adds_request_hash_to_existing_orders_table(tmp_path: Path) -> None:
+    """Eski şemalı orders tablosu açıldığında request_hash sütunu güvenle eklenmelidir."""
+    legacy_db = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy_db)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                event_id INTEGER NOT NULL,
+                lock_token TEXT NOT NULL,
+                buyer_name TEXT NOT NULL,
+                buyer_email TEXT NOT NULL,
+                scenario TEXT NOT NULL,
+                status TEXT NOT NULL,
+                total_amount INTEGER NOT NULL,
+                seat_codes_json TEXT NOT NULL,
+                response_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    init_db(legacy_db)
+
+    with read_connection(legacy_db) as check_conn:
+        columns = {
+            str(row["name"])
+            for row in check_conn.execute("PRAGMA table_info(orders)").fetchall()
+        }
+    assert "request_hash" in columns

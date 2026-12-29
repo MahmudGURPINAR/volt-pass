@@ -9,6 +9,14 @@ from fastapi.testclient import TestClient
 from backend.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def isolate_signing_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Testlerin proje kökünde yerel imza anahtarı bırakmasını engeller."""
+    monkeypatch.delenv("VOLT_PASS_SIGNING_KEY", raising=False)
+    monkeypatch.delenv("VOLT_PASS_ENV", raising=False)
+    monkeypatch.setenv("VOLT_PASS_SIGNING_KEY_PATH", str(tmp_path / ".signing_key"))
+
+
 @pytest.fixture
 def db_path(tmp_path: Path) -> Path:
     """Her test için izole geçici veritabanı yolu üretir."""

@@ -1,7 +1,3 @@
-# Local workspace & process artifacts
-_ekip/
-PROJE_REHBERI.md
-
 # Python environments & caches
 .venv/
 __pycache__/

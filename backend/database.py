@@ -62,6 +62,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     CREATE TABLE IF NOT EXISTS orders (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         idempotency_key TEXT NOT NULL UNIQUE,
+        request_hash TEXT,
         event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
         lock_token TEXT NOT NULL,
         buyer_name TEXT NOT NULL,
@@ -382,6 +383,16 @@ def reset_demo_data(db_path: Path | None = None) -> dict[str, int]:
     }
 
 
+def _ensure_orders_request_hash_column(conn: sqlite3.Connection) -> None:
+    """Mevcut orders tablosunda eksikse request_hash sütununu güvenle ekler."""
+    columns = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(orders)").fetchall()
+    }
+    if "request_hash" not in columns:
+        conn.execute("ALTER TABLE orders ADD COLUMN request_hash TEXT")
+
+
 def init_db(db_path: Path | None = None) -> Path:
     """Veritabanı klasörünü, WAL modunu, şemayı ve başlangıç etkinliklerini hazırlar."""
     target_path = _resolve_db_path(db_path)
@@ -398,6 +409,7 @@ def init_db(db_path: Path | None = None) -> Path:
     with write_transaction(target_path) as tx_conn:
         for statement in SCHEMA_STATEMENTS:
             tx_conn.execute(statement)
+        _ensure_orders_request_hash_column(tx_conn)
 
         # [VERI] Varsayılan kilit süresi ayarı yoksa eklenir
         tx_conn.execute(

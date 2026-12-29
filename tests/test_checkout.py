@@ -157,6 +157,53 @@ def test_idempotency_replay_on_success_creates_no_duplicates(
     assert tickets_count == 2
 
 
+def test_idempotency_key_body_mismatch_returns_409(
+    client: TestClient,
+    db_path: Path,
+) -> None:
+    """Aynı Idempotency-Key farklı ödeme gövdesiyle tekrar gelirse 409 Conflict dönmelidir."""
+    event_id, _, lock_token = _lock_sample_seats(client, count=2)
+    base_payload = {
+        "event_id": event_id,
+        "lock_token": lock_token,
+        "buyer_name": "Mert Demir",
+        "buyer_email": "mert@example.com",
+        "scenario": "SUCCESS",
+    }
+    headers = {"Idempotency-Key": "idem-mismatch-check-001"}
+
+    first = client.post("/api/checkout", headers=headers, json=base_payload)
+    assert first.status_code == 201
+
+    replay = client.post("/api/checkout", headers=headers, json=base_payload)
+    assert replay.status_code == 201
+    assert replay.json() == first.json()
+
+    mismatched_variants = [
+        dict(base_payload, buyer_email="farkli@example.com"),
+        dict(base_payload, buyer_name="Farklı Alıcı"),
+        dict(base_payload, scenario="TIMEOUT"),
+        dict(base_payload, lock_token="baska-kilit-token"),
+        dict(base_payload, event_id=event_id + 1),
+    ]
+    for variant in mismatched_variants:
+        conflict = client.post("/api/checkout", headers=headers, json=variant)
+        assert conflict.status_code == 409
+        assert "Idempotency-Key" in conflict.json()["detail"]
+
+    with read_connection(db_path) as conn:
+        order_row = conn.execute(
+            "SELECT request_hash FROM orders WHERE idempotency_key = ?",
+            ("idem-mismatch-check-001",),
+        ).fetchone()
+        orders_count = int(conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0])
+        tickets_count = int(conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0])
+    assert order_row is not None
+    assert len(str(order_row["request_hash"])) == 64
+    assert orders_count == 1
+    assert tickets_count == 2
+
+
 def test_checkout_validation_and_expired_or_invalid_lock(
     client: TestClient,
     db_path: Path,

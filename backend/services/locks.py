@@ -168,7 +168,7 @@ def lock_seats(
 
         existing_rows = conn.execute(
             """
-            SELECT id
+            SELECT id, lock_expires_at
             FROM seats
             WHERE event_id = ? AND status = 'LOCKED' AND lock_token = ?
             """,
@@ -196,21 +196,31 @@ def lock_seats(
             )
 
         ttl_seconds = get_lock_ttl(conn)
-        expires_at = format_utc_iso(now_dt + timedelta(seconds=ttl_seconds))
+        fresh_expires_at = format_utc_iso(now_dt + timedelta(seconds=ttl_seconds))
+        existing_expiries = [
+            str(row["lock_expires_at"])
+            for row in existing_rows
+            if row["lock_expires_at"] is not None
+        ]
+        expires_at = min(existing_expiries) if existing_expiries else fresh_expires_at
 
         newly_locked_seats = [seat for seat in requested_seats if seat["status"] == "AVAILABLE"]
 
-        conn.executemany(
-            """
-            UPDATE seats
-            SET status = 'LOCKED',
-                lock_token = ?,
-                lock_expires_at = ?,
-                updated_at = ?
-            WHERE id = ?
-            """,
-            [(token, expires_at, now_iso, seat_id) for seat_id in combined_ids],
-        )
+        if newly_locked_seats:
+            conn.executemany(
+                """
+                UPDATE seats
+                SET status = 'LOCKED',
+                    lock_token = ?,
+                    lock_expires_at = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                [
+                    (token, expires_at, now_iso, int(seat["id"]))
+                    for seat in newly_locked_seats
+                ],
+            )
 
         if newly_locked_seats:
             event_title = str(event_row["title"])

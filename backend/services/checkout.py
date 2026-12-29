@@ -1,5 +1,7 @@
 """İdempotent ödeme simülasyonu, bilet listeleme, SVG QR ve bilet iptal servisi."""
 
+import hashlib
+import hmac
 import json
 import sqlite3
 from pathlib import Path
@@ -84,6 +86,28 @@ def _format_ticket_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _compute_checkout_request_hash(
+    event_id: int,
+    lock_token: str,
+    buyer_name: str,
+    buyer_email: str,
+    scenario: str,
+) -> str:
+    canonical = json.dumps(
+        {
+            "event_id": event_id,
+            "lock_token": lock_token,
+            "buyer_name": buyer_name,
+            "buyer_email": buyer_email,
+            "scenario": scenario,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def execute_checkout(
     db_path: Path,
     idempotency_key: str,
@@ -94,13 +118,41 @@ def execute_checkout(
     scenario: str,
 ) -> tuple[int, dict[str, Any], bool]:
     """İdempotent ödeme akışını yürütür ve yanıtın tekrar olup olmadığını döndürür."""
+    request_hash = _compute_checkout_request_hash(
+        event_id=event_id,
+        lock_token=lock_token,
+        buyer_name=buyer_name,
+        buyer_email=buyer_email,
+        scenario=scenario,
+    )
     with write_transaction(db_path) as conn:
         # [IS-MANTIGI] Aynı Idempotency-Key tekrarı yeni kayıt açmadan ilk yanıtı döner
         existing_order = conn.execute(
-            "SELECT status, response_json FROM orders WHERE idempotency_key = ?",
+            """
+            SELECT status, response_json, request_hash,
+                   event_id, lock_token, buyer_name, buyer_email, scenario
+            FROM orders
+            WHERE idempotency_key = ?
+            """,
             (idempotency_key,),
         ).fetchone()
         if existing_order is not None:
+            stored_hash = existing_order["request_hash"]
+            expected_hash = (
+                str(stored_hash)
+                if stored_hash is not None
+                else _compute_checkout_request_hash(
+                    event_id=int(existing_order["event_id"]),
+                    lock_token=str(existing_order["lock_token"]),
+                    buyer_name=str(existing_order["buyer_name"]),
+                    buyer_email=str(existing_order["buyer_email"]),
+                    scenario=str(existing_order["scenario"]),
+                )
+            )
+            if not hmac.compare_digest(expected_hash, request_hash):
+                raise CheckoutConflictError(
+                    "Aynı Idempotency-Key farklı bir ödeme isteği gövdesiyle yeniden kullanılamaz."
+                )
             replay_status = 201 if existing_order["status"] == "PAID" else 200
             return replay_status, json.loads(str(existing_order["response_json"])), True
 
@@ -134,13 +186,14 @@ def execute_checkout(
             order_cursor = conn.execute(
                 """
                 INSERT INTO orders (
-                    idempotency_key, event_id, lock_token, buyer_name, buyer_email,
+                    idempotency_key, request_hash, event_id, lock_token, buyer_name, buyer_email,
                     scenario, status, total_amount, seat_codes_json, response_json, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, 'PAID', ?, ?, '{}', ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, '{}', ?)
                 """,
                 (
                     idempotency_key,
+                    request_hash,
                     event_id,
                     lock_token,
                     buyer_name,
@@ -296,13 +349,14 @@ def execute_checkout(
         order_cursor = conn.execute(
             """
             INSERT INTO orders (
-                idempotency_key, event_id, lock_token, buyer_name, buyer_email,
+                idempotency_key, request_hash, event_id, lock_token, buyer_name, buyer_email,
                 scenario, status, total_amount, seat_codes_json, response_json, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)
             """,
             (
                 idempotency_key,
+                request_hash,
                 event_id,
                 lock_token,
                 buyer_name,

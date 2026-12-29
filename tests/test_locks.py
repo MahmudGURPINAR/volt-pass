@@ -179,6 +179,61 @@ def test_release_single_seat_and_full_lock(client: TestClient) -> None:
     assert final_detail["locked_seats"] == 0
 
 
+def test_relock_with_same_token_preserves_session_expiry_cap(
+    client: TestClient,
+    db_path: Path,
+) -> None:
+    """Aynı lock_token ile tekrar kilitleme veya yeni koltuk ekleme süreyi uzatmamalıdır."""
+    event_id, seats = _first_event_seats(client)
+    seat_1 = seats[0]
+    seat_2 = seats[1]
+
+    initial = client.post(
+        "/api/locks",
+        json={"event_id": event_id, "seat_ids": [seat_1["id"]]},
+    )
+    assert initial.status_code == 201
+    token = initial.json()["lock_token"]
+
+    # Geçmiş zaman simülasyonu: mevcut oturum bitişini 45 saniye kalaya çek
+    capped_expiry = format_utc_iso(utc_now() + timedelta(seconds=45))
+    with write_transaction(db_path) as conn:
+        conn.execute(
+            "UPDATE seats SET lock_expires_at = ? WHERE id = ?",
+            (capped_expiry, seat_1["id"]),
+        )
+
+    # 1. Aynı koltuğu aynı lock_token ile yeniden kilitleme süreyi uzatmamalıdır
+    repeat_resp = client.post(
+        "/api/locks",
+        json={"event_id": event_id, "seat_ids": [seat_1["id"]], "lock_token": token},
+    )
+    assert repeat_resp.status_code == 201
+    assert repeat_resp.json()["expires_at"] == capped_expiry
+    assert repeat_resp.json()["seats"][0]["lock_expires_at"] == capped_expiry
+
+    # 2. Aynı oturuma yeni koltuk eklense bile oturum üst sınırı aşılmamalıdır
+    add_resp = client.post(
+        "/api/locks",
+        json={"event_id": event_id, "seat_ids": [seat_2["id"]], "lock_token": token},
+    )
+    assert add_resp.status_code == 201
+    add_body = add_resp.json()
+    assert add_body["expires_at"] == capped_expiry
+    assert len(add_body["seats"]) == 2
+    assert all(seat["lock_expires_at"] == capped_expiry for seat in add_body["seats"])
+
+    with read_connection(db_path) as conn:
+        db_expiries = [
+            str(row["lock_expires_at"])
+            for row in conn.execute(
+                "SELECT lock_expires_at FROM seats WHERE lock_token = ?",
+                (token,),
+            ).fetchall()
+        ]
+    assert db_expiries == [capped_expiry, capped_expiry]
+
+
 def test_on_demand_ttl_expiry_on_read_and_lock(client: TestClient, db_path: Path) -> None:
     """Süresi dolan kilit hem okuma ucunda hem yeni kilit isteğinde otomatik temizlenmelidir."""
     event_id, seats = _first_event_seats(client)
